@@ -86,6 +86,96 @@
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <!-- ===================================================================== -->
+  <!-- SETTINGS / PREFERENCES MODAL                                          -->
+  <!-- ===================================================================== -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="settings" class="w-4 h-4 text-indigo-400"></i>
+          <h3 class="text-sm font-bold text-white">Settings & Preferences</h3>
+        </div>
+        <button type="button" id="close-settings-btn" title="Close settings"
+          class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+        <!-- Profile Picture Editor (Inside Settings / Preferences) -->
+        <div class="flex items-center gap-3.5 bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+          <div class="relative shrink-0">
+            <div id="settings-avatar-preview"
+              class="w-14 h-14 rounded-full bg-gradient-to-tr from-indigo-500 to-violet-500 flex items-center justify-center font-bold text-sm text-white overflow-hidden border border-slate-700 png-alpha-bg">
+              PC
+            </div>
+            <input type="file" id="settings-avatar-input" accept="image/*,.png,image/png" class="hidden" />
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-semibold text-white">Profile Picture</div>
+            <div id="settings-avatar-status" class="text-[11px] text-slate-400 truncate mt-0.5">Default initials</div>
+            <div class="flex items-center gap-2 mt-2">
+              <button type="button" id="settings-upload-avatar-btn"
+                class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-semibold transition">
+                Upload Photo
+              </button>
+              <button type="button" id="settings-remove-avatar-btn"
+                class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-950 text-slate-300 hover:text-rose-300 text-[11px] font-medium transition">
+                Remove
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Display Name Preference -->
+        <div>
+          <label for="settings-display-name-input" class="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1.5">
+            Display Name
+          </label>
+          <input type="text" id="settings-display-name-input"
+            class="w-full bg-slate-950/80 border border-slate-800 focus:border-indigo-500 rounded-xl px-3.5 py-2 text-sm text-white outline-none transition" />
+        </div>
+
+        <!-- Sound & Layout Preferences -->
+        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 space-y-3">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-semibold text-white">Chat Sound Effects</div>
+              <div class="text-[11px] text-slate-400">Play subtle tones when sending or reacting</div>
+            </div>
+            <button type="button" id="settings-sound-toggle-btn"
+              class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition bg-emerald-500/15 border-emerald-500/40 text-emerald-300">
+              Enabled
+            </button>
+          </div>
+
+          <div class="pt-2.5 border-t border-slate-800/80 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-xs font-semibold text-white">Sidebar Layout</div>
+              <div class="text-[11px] text-slate-400">Restore default left & right panel widths</div>
+            </div>
+            <button type="button" id="settings-reset-layout-btn"
+              class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition">
+              Reset Widths
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button type="button" id="cancel-settings-btn"
+            class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition">
+            Cancel
+          </button>
+          <button type="button" id="save-settings-btn"
+            class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">
+            Save Preferences
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
   <!-- IMAGE LIGHTBOX MODAL (CLICK ANY MESSAGE IMAGE TO INSPECT FULL SIZE)    -->
   <!-- ===================================================================== -->
   <div id="image-lightbox" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
@@ -128,31 +218,11 @@
 
       <!-- Auth Form (Handles both Sign In and Create Account) -->
       <form id="login-form" class="space-y-4">
-        <!-- Profile Picture & Display Name Row -->
-        <div class="flex items-center gap-3.5 bg-slate-950/60 border border-slate-800/90 rounded-2xl p-3">
-          <div class="relative shrink-0">
-            <div id="auth-avatar-preview"
-              class="w-14 h-14 rounded-full bg-gradient-to-tr from-indigo-500 to-violet-500 flex items-center justify-center font-bold text-sm text-white overflow-hidden border border-slate-700 png-alpha-bg">
-              PC
-            </div>
-            <button type="button" id="auth-avatar-pick-btn" title="Choose profile picture (PNG supported)"
-              class="w-6 h-6 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center shadow-md border border-slate-900 absolute -bottom-0.5 -right-0.5 transition">
-              <i data-lucide="camera" class="w-3 h-3"></i>
-            </button>
-            <input type="file" id="auth-avatar-input" accept="image/*,.png,image/png" class="hidden" />
-          </div>
-
-          <div class="flex-1 min-w-0">
-            <label for="login-display-name" class="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1">Display Name</label>
-            <input type="text" id="login-display-name" autocomplete="nickname"
-              class="w-full bg-slate-900/90 border border-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 rounded-xl px-3 py-2 text-sm text-white outline-none transition" />
-            <div class="flex items-center justify-between mt-1">
-              <span id="auth-avatar-label" class="text-[11px] text-slate-500 truncate">Optional profile picture</span>
-              <button type="button" id="auth-avatar-clear-btn" class="hidden text-[11px] text-rose-400 hover:text-rose-300 shrink-0 ml-2">
-                Clear photo
-              </button>
-            </div>
-          </div>
+        <!-- Display Name Field (Profile picture removed from Create Account / Auth form) -->
+        <div>
+          <label for="login-display-name" class="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1.5">Display Name</label>
+          <input type="text" id="login-display-name" autocomplete="nickname"
+            class="w-full bg-slate-950/80 border border-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none transition" />
         </div>
 
         <div>
@@ -184,7 +254,7 @@
 
       <div class="mt-6 pt-4 border-t border-slate-800/80 text-center">
         <p id="auth-footer-note" class="text-[11px] text-slate-500">
-          Set your display name and profile picture, then sign in or create an account to enter #everyone.
+          Set your display name, then sign in or create an account to enter #everyone. Profile pictures live in Settings.
         </p>
       </div>
     </div>
@@ -213,6 +283,10 @@
         <button type="button" id="reset-layout-btn" title="Reset sidebar widths"
           class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition shrink-0">
           <i data-lucide="columns-2" class="w-4 h-4"></i>
+        </button>
+        <button type="button" id="open-settings-btn" title="Settings & Preferences"
+          class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition shrink-0">
+          <i data-lucide="settings" class="w-4 h-4"></i>
         </button>
       </div>
 
@@ -274,16 +348,11 @@
       <div class="p-3.5 border-t border-slate-800 bg-slate-950/70 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2.5 min-w-0">
-            <div class="relative shrink-0 group">
+            <div class="relative shrink-0">
               <div id="current-user-avatar" class="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-500 to-cyan-500 flex items-center justify-center font-bold text-xs text-white overflow-hidden png-alpha-bg">
                 YO
               </div>
-              <button type="button" id="sidebar-avatar-btn" title="Change profile picture"
-                class="w-4 h-4 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center border border-slate-950 absolute -top-0.5 -left-0.5 transition">
-                <i data-lucide="camera" class="w-2.5 h-2.5"></i>
-              </button>
               <span id="current-user-status-dot" class="w-3 h-3 rounded-full bg-emerald-500 border-2 border-slate-950 absolute bottom-0 right-0"></span>
-              <input type="file" id="sidebar-avatar-input" accept="image/*,.png,image/png" class="hidden" />
             </div>
             <div class="min-w-0">
               <div id="current-user-display-name" class="text-xs font-bold text-white truncate">User</div>
@@ -291,10 +360,16 @@
               <div id="current-user-status-label" class="text-[10px] text-emerald-400 font-medium">Online</div>
             </div>
           </div>
-          <button id="logout-btn" title="Sign Out"
-            class="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition shrink-0">
-            <i data-lucide="log-out" class="w-4 h-4"></i>
-          </button>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" id="footer-settings-btn" title="Settings & Preferences"
+              class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition">
+              <i data-lucide="settings" class="w-4 h-4"></i>
+            </button>
+            <button id="logout-btn" title="Sign Out"
+              class="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition">
+              <i data-lucide="log-out" class="w-4 h-4"></i>
+            </button>
+          </div>
         </div>
 
         <!-- Quick Display Name Editor -->
@@ -378,6 +453,21 @@
 
       <!-- Message Input Bar + Pending Image Attachment Preview -->
       <footer class="p-3 sm:p-4 border-t border-slate-800 bg-slate-900/40 shrink-0">
+        <!-- Pending Video Attachment Strip -->
+        <div id="video-preview-bar" class="hidden mb-2.5 p-2.5 rounded-xl bg-slate-900 border border-sky-500/40 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0 flex-1">
+            <video id="pending-video-player" controls class="w-28 h-16 rounded-lg bg-slate-950 border border-slate-700 object-cover shrink-0"></video>
+            <div class="min-w-0">
+              <div id="pending-video-name" class="text-xs font-medium text-white truncate">video.mp4</div>
+              <div id="pending-video-meta" class="text-[11px] text-slate-400">Ready to send in #everyone</div>
+            </div>
+          </div>
+          <button type="button" id="clear-pending-video-btn" title="Remove video"
+            class="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition shrink-0">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+
         <!-- Pending Location Attachment Strip -->
         <div id="location-preview-bar" class="hidden mb-2.5 p-2.5 rounded-xl bg-slate-900 border border-emerald-500/40 flex items-center justify-between gap-3">
           <div class="flex items-center gap-2.5 min-w-0">
@@ -441,10 +531,16 @@
 
         <form id="message-form" class="flex items-center gap-2">
           <input type="file" id="image-file-input" accept="image/*,.png,image/png" class="hidden" />
+          <input type="file" id="video-file-input" accept="video/*,.mp4,.webm,.mov,video/mp4,video/webm" class="hidden" />
 
           <button type="button" id="attach-image-btn" title="Attach Image (PNG supported)"
             class="p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0">
             <i data-lucide="image" class="w-5 h-5"></i>
+          </button>
+
+          <button type="button" id="attach-video-btn" title="Attach Video"
+            class="p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-sky-400 transition shrink-0">
+            <i data-lucide="video" class="w-5 h-5"></i>
           </button>
 
           <button type="button" id="attach-location-btn" title="Share Location"
@@ -531,6 +627,7 @@
     const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
     const MAX_AVATAR_BYTES = 1024 * 1024;
     const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
+    const MAX_VIDEO_BYTES = 3 * 1024 * 1024;
     const REACTION_EMOJIS = ['👍', '❤️', '😂', '🔥', '😮', '🎉'];
     const DEFAULT_LEFT_WIDTH = 300;
     const DEFAULT_RIGHT_WIDTH = 300;
@@ -570,13 +667,15 @@
     // -----------------------------------------------------------------------
     let allowedAccounts = [];
     let authMode = 'signin';
-    let authDraftAvatar = null;
     let currentUser = null;
     let liveUsersMap = {};
     let allMessages = [];
     let pendingImage = null;
+    let pendingVideo = null;
     let pendingLocation = null;
     let pendingAudio = null;
+    let draftSettingsAvatar = null;
+    let draftSettingsSound = true;
     let soundEnabled = localStorage.getItem('pulsechat_sound_enabled') !== 'false';
     let mediaRecorder = null;
     let audioChunks = [];
@@ -595,13 +694,23 @@
     const loginDisplayNameInput = document.getElementById('login-display-name');
     const loginEmailInput = document.getElementById('login-email');
     const loginPasswordInput = document.getElementById('login-password');
-    const authAvatarPreview = document.getElementById('auth-avatar-preview');
-    const authAvatarPickBtn = document.getElementById('auth-avatar-pick-btn');
-    const authAvatarInput = document.getElementById('auth-avatar-input');
-    const authAvatarLabel = document.getElementById('auth-avatar-label');
-    const authAvatarClearBtn = document.getElementById('auth-avatar-clear-btn');
     const authErrorBox = document.getElementById('auth-error-box');
     const authSubmitLabel = document.getElementById('auth-submit-label');
+
+    const settingsModal = document.getElementById('settings-modal');
+    const openSettingsBtn = document.getElementById('open-settings-btn');
+    const footerSettingsBtn = document.getElementById('footer-settings-btn');
+    const closeSettingsBtn = document.getElementById('close-settings-btn');
+    const cancelSettingsBtn = document.getElementById('cancel-settings-btn');
+    const saveSettingsBtn = document.getElementById('save-settings-btn');
+    const settingsAvatarPreview = document.getElementById('settings-avatar-preview');
+    const settingsAvatarInput = document.getElementById('settings-avatar-input');
+    const settingsAvatarStatus = document.getElementById('settings-avatar-status');
+    const settingsUploadAvatarBtn = document.getElementById('settings-upload-avatar-btn');
+    const settingsRemoveAvatarBtn = document.getElementById('settings-remove-avatar-btn');
+    const settingsDisplayNameInput = document.getElementById('settings-display-name-input');
+    const settingsSoundToggleBtn = document.getElementById('settings-sound-toggle-btn');
+    const settingsResetLayoutBtn = document.getElementById('settings-reset-layout-btn');
 
     const sidebar = document.getElementById('sidebar');
     const membersSidebar = document.getElementById('members-sidebar');
@@ -620,8 +729,6 @@
     const currentUserDisplayNameEl = document.getElementById('current-user-display-name');
     const currentUserEmailEl = document.getElementById('current-user-email');
     const currentUserStatusLabel = document.getElementById('current-user-status-label');
-    const sidebarAvatarBtn = document.getElementById('sidebar-avatar-btn');
-    const sidebarAvatarInput = document.getElementById('sidebar-avatar-input');
     const sidebarDisplayNameInput = document.getElementById('sidebar-display-name-input');
     const saveDisplayNameBtn = document.getElementById('save-display-name-btn');
     const statusChoiceBtns = document.querySelectorAll('.status-choice-btn');
@@ -632,11 +739,19 @@
     const messageForm = document.getElementById('message-form');
     const messageInput = document.getElementById('message-input');
     const imageFileInput = document.getElementById('image-file-input');
+    const videoFileInput = document.getElementById('video-file-input');
     const attachImageBtn = document.getElementById('attach-image-btn');
+    const attachVideoBtn = document.getElementById('attach-video-btn');
     const attachLocationBtn = document.getElementById('attach-location-btn');
     const recordAudioBtn = document.getElementById('record-audio-btn');
     const toggleSoundBtn = document.getElementById('toggle-sound-btn');
     const soundToggleIcon = document.getElementById('sound-toggle-icon');
+
+    const videoPreviewBar = document.getElementById('video-preview-bar');
+    const pendingVideoPlayer = document.getElementById('pending-video-player');
+    const pendingVideoName = document.getElementById('pending-video-name');
+    const pendingVideoMeta = document.getElementById('pending-video-meta');
+    const clearPendingVideoBtn = document.getElementById('clear-pending-video-btn');
 
     const locationPreviewBar = document.getElementById('location-preview-bar');
     const pendingLocationLabel = document.getElementById('pending-location-label');
@@ -863,6 +978,11 @@
       return src.startsWith('data:image/') || src.startsWith('https://') || src.startsWith('http://');
     }
 
+    function isSafeVideoSrc(src) {
+      if (typeof src !== 'string') return false;
+      return src.startsWith('data:video/') || src.startsWith('https://') || src.startsWith('http://');
+    }
+
     function isPngImage(fileOrName, dataUrl = '') {
       if (typeof fileOrName === 'object' && fileOrName !== null) {
         const mime = (fileOrName.type || '').toLowerCase();
@@ -928,24 +1048,44 @@
       reader.readAsDataURL(file);
     }
 
-    function refreshAuthAvatarPreview() {
-      const nameVal = loginDisplayNameInput.value.trim();
-      const emailVal = loginEmailInput.value.trim();
-      renderAvatarContent(authAvatarPreview, {
-        displayName: nameVal || 'PC',
-        email: emailVal,
-        avatarUrl: authDraftAvatar,
+    function refreshSettingsModalUI() {
+      if (!currentUser) return;
+      const previewName = sanitizeDisplayName(settingsDisplayNameInput.value || currentUser.displayName, currentUser.email);
+      renderAvatarContent(settingsAvatarPreview, {
+        displayName: previewName,
+        email: currentUser.email,
+        avatarUrl: draftSettingsAvatar,
         sizeClass: 'w-14 h-14',
         textClass: 'text-sm'
       });
+      settingsAvatarStatus.textContent = draftSettingsAvatar
+        ? 'Custom profile picture selected'
+        : 'Using email initials';
 
-      if (authDraftAvatar) {
-        authAvatarLabel.textContent = authDraftAvatar.name || 'Custom profile picture';
-        authAvatarClearBtn.classList.remove('hidden');
+      if (draftSettingsSound) {
+        settingsSoundToggleBtn.textContent = 'Enabled';
+        settingsSoundToggleBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold border transition bg-emerald-500/15 border-emerald-500/40 text-emerald-300';
       } else {
-        authAvatarLabel.textContent = 'Optional profile picture';
-        authAvatarClearBtn.classList.add('hidden');
+        settingsSoundToggleBtn.textContent = 'Muted';
+        settingsSoundToggleBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold border transition bg-slate-800 border-slate-700 text-slate-400';
       }
+    }
+
+    function openSettingsModal() {
+      if (!currentUser) return;
+      draftSettingsAvatar = isSafeImageSrc(currentUser.avatarUrl) ? currentUser.avatarUrl : null;
+      draftSettingsSound = soundEnabled;
+      settingsDisplayNameInput.value = currentUser.displayName || '';
+      settingsAvatarInput.value = '';
+      refreshSettingsModalUI();
+      settingsModal.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeSettingsModal() {
+      settingsModal.classList.add('hidden');
+      settingsAvatarInput.value = '';
+      draftSettingsAvatar = null;
     }
 
     function setPendingImage(file) {
@@ -966,6 +1106,55 @@
       pendingImageName.textContent = '';
       pendingImageMeta.textContent = '';
       imagePreviewBar.classList.add('hidden');
+    }
+
+    function setPendingVideo(file) {
+      if (!file) return;
+      const lowerName = (file.name || '').toLowerCase();
+      const mimeType = (file.type || '').toLowerCase();
+      const isValidVideo = mimeType.startsWith('video/') || ['.mp4', '.webm', '.mov', '.m4v', '.ogg'].some(ext => lowerName.endsWith(ext));
+
+      if (!isValidVideo) {
+        showToast('Please choose a valid video file.', 'error');
+        return;
+      }
+      if (file.size > MAX_VIDEO_BYTES) {
+        showToast(`Video must be ${formatFileSize(MAX_VIDEO_BYTES)} or smaller.`, 'error');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const result = ev.target && ev.target.result;
+        if (typeof result !== 'string' || !result.startsWith('data:video/')) {
+          showToast('Could not read video file.', 'error');
+          return;
+        }
+        pendingVideo = {
+          dataUrl: result,
+          name: file.name || 'shared-video.mp4',
+          size: file.size
+        };
+        pendingVideoPlayer.src = pendingVideo.dataUrl;
+        pendingVideoName.textContent = pendingVideo.name;
+        pendingVideoMeta.textContent = `${formatFileSize(pendingVideo.size)} • Ready to send in #everyone`;
+        videoPreviewBar.classList.remove('hidden');
+        lucide.createIcons();
+      };
+      reader.onerror = () => {
+        showToast('Failed to load video file.', 'error');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearPendingVideo() {
+      pendingVideo = null;
+      videoFileInput.value = '';
+      pendingVideoPlayer.pause();
+      pendingVideoPlayer.src = '';
+      pendingVideoName.textContent = '';
+      pendingVideoMeta.textContent = '';
+      videoPreviewBar.classList.add('hidden');
     }
 
     function setPendingLocation(locObj) {
@@ -1512,12 +1701,13 @@
       }
     }
 
-    async function sendMessage(text, imageObj = null, locationObj = null, audioObj = null) {
+    async function sendMessage(text, imageObj = null, locationObj = null, audioObj = null, videoObj = null) {
       const cleanText = (text || '').trim();
       const hasImage = imageObj && isSafeImageSrc(imageObj.dataUrl);
+      const hasVideo = videoObj && isSafeVideoSrc(videoObj.dataUrl);
       const hasLocation = locationObj && typeof locationObj.lat === 'number' && typeof locationObj.lng === 'number';
       const hasAudio = audioObj && typeof audioObj.dataUrl === 'string' && audioObj.dataUrl.startsWith('data:audio/');
-      if ((!cleanText && !hasImage && !hasLocation && !hasAudio) || !currentUser) return;
+      if ((!cleanText && !hasImage && !hasVideo && !hasLocation && !hasAudio) || !currentUser) return;
 
       const msgPayload = {
         roomId: GIANT_GROUP_ID,
@@ -1528,6 +1718,8 @@
         imageDataUrl: hasImage ? imageObj.dataUrl : null,
         imageName: hasImage ? (imageObj.name || 'image.png') : null,
         isPng: hasImage ? Boolean(imageObj.isPng) : false,
+        videoDataUrl: hasVideo ? videoObj.dataUrl : null,
+        videoName: hasVideo ? (videoObj.name || 'shared-video.mp4') : null,
         location: hasLocation ? {
           label: locationObj.label || 'Shared Location',
           lat: locationObj.lat,
@@ -1648,7 +1840,7 @@
     }
 
     // -----------------------------------------------------------------------
-    // 7. AUTHENTICATION FLOW (SIGN IN + CREATE ACCOUNT + DISPLAY NAME + AVATAR)
+    // 7. AUTHENTICATION FLOW (SIGN IN + CREATE ACCOUNT + DISPLAY NAME)
     // -----------------------------------------------------------------------
     function setAuthMode(mode) {
       authMode = mode === 'signup' ? 'signup' : 'signin';
@@ -1672,9 +1864,6 @@
       const email = loginEmailInput.value.trim().toLowerCase();
       const password = loginPasswordInput.value;
       const enteredName = loginDisplayNameInput.value.trim();
-      const draftAvatarUrl = authDraftAvatar && isSafeImageSrc(authDraftAvatar.dataUrl)
-        ? authDraftAvatar.dataUrl
-        : null;
 
       if (!email || !password) {
         authErrorBox.textContent = 'Please enter both email and password.';
@@ -1697,7 +1886,7 @@
         }
 
         const finalName = sanitizeDisplayName(enteredName, email);
-        await persistAccountRecord(email, password, finalName, draftAvatarUrl);
+        await persistAccountRecord(email, password, finalName, null);
 
         if (firebaseReady && auth) {
           try {
@@ -1714,13 +1903,13 @@
                 uid = cred.user.uid;
               }
             }
-            await completeLoginSession(uid, email, finalName, draftAvatarUrl);
+            await completeLoginSession(uid, email, finalName, null);
           } catch (err) {
             authErrorBox.textContent = 'Could not complete account creation.';
             authErrorBox.classList.remove('hidden');
           }
         } else {
-          await completeLoginSession('local_' + email, email, finalName, draftAvatarUrl);
+          await completeLoginSession('local_' + email, email, finalName, null);
         }
         return;
       }
@@ -1755,9 +1944,9 @@
       const resolvedName = enteredName
         ? sanitizeDisplayName(enteredName, email)
         : sanitizeDisplayName(matchedAccount.displayName, email);
-      const resolvedAvatar = draftAvatarUrl || (isSafeImageSrc(matchedAccount.avatarUrl) ? matchedAccount.avatarUrl : null);
+      const resolvedAvatar = isSafeImageSrc(matchedAccount.avatarUrl) ? matchedAccount.avatarUrl : null;
 
-      if (enteredName || draftAvatarUrl) {
+      if (enteredName) {
         await persistAccountRecord(email, password, resolvedName, resolvedAvatar);
       }
 
@@ -2013,6 +2202,7 @@
         const meta = getStatusMeta(senderStatus);
         const hasImage = isSafeImageSrc(msg.imageDataUrl);
         const isPng = hasImage && (msg.isPng || isPngImage(msg.imageName, msg.imageDataUrl));
+        const hasVideo = isSafeVideoSrc(msg.videoDataUrl);
         const hasText = typeof msg.text === 'string' && msg.text.trim().length > 0;
 
         const row = document.createElement('div');
@@ -2058,6 +2248,17 @@
              </div>`
           : '';
 
+        const videoHtml = hasVideo
+          ? `<div class="${(hasText || hasImage) ? 'mt-2' : ''}">
+               <div class="text-[10px] font-medium mb-1 opacity-80 flex items-center gap-1">
+                 <i data-lucide="video" class="w-3 h-3"></i>
+                 <span>${escapeHtml(msg.videoName || 'Shared video')}</span>
+               </div>
+               <video controls src="${escapeHtml(msg.videoDataUrl)}"
+                 class="max-h-72 max-w-full rounded-xl bg-slate-950 border border-white/10"></video>
+             </div>`
+          : '';
+
         const textHtml = hasText
           ? `<div class="whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(msg.text)}</div>`
           : '';
@@ -2068,7 +2269,7 @@
           : '';
         const locationHtml = hasLocation
           ? `<a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener noreferrer"
-               class="${(hasText || hasImage) ? 'mt-2' : ''} flex items-center gap-2.5 p-2.5 rounded-xl border ${
+               class="${(hasText || hasImage || hasVideo) ? 'mt-2' : ''} flex items-center gap-2.5 p-2.5 rounded-xl border ${
                  isMe
                    ? 'bg-indigo-700/60 border-indigo-400/30 text-white hover:bg-indigo-700/80'
                    : 'bg-slate-950/70 border-slate-700/70 text-emerald-300 hover:bg-slate-950'
@@ -2084,7 +2285,7 @@
 
         const hasAudio = typeof msg.audioDataUrl === 'string' && msg.audioDataUrl.startsWith('data:audio/');
         const audioHtml = hasAudio
-          ? `<div class="${(hasText || hasImage || hasLocation) ? 'mt-2' : ''} p-2 rounded-xl ${
+          ? `<div class="${(hasText || hasImage || hasVideo || hasLocation) ? 'mt-2' : ''} p-2 rounded-xl ${
                isMe ? 'bg-indigo-700/60 border border-indigo-400/30' : 'bg-slate-950/70 border border-slate-700/70'
              }">
                <div class="text-[10px] font-medium mb-1 opacity-80 flex items-center gap-1">
@@ -2130,6 +2331,7 @@
         bubble.innerHTML = `
           ${senderHeader}
           ${imageHtml}
+          ${videoHtml}
           ${textHtml}
           ${locationHtml}
           ${audioHtml}
@@ -2198,38 +2400,60 @@
     tabSignupBtn.addEventListener('click', () => setAuthMode('signup'));
     loginForm.addEventListener('submit', handleAuthSubmit);
 
-    loginDisplayNameInput.addEventListener('input', refreshAuthAvatarPreview);
-    loginEmailInput.addEventListener('input', refreshAuthAvatarPreview);
+    if (openSettingsBtn) openSettingsBtn.addEventListener('click', openSettingsModal);
+    if (footerSettingsBtn) footerSettingsBtn.addEventListener('click', openSettingsModal);
+    closeSettingsBtn.addEventListener('click', closeSettingsModal);
+    cancelSettingsBtn.addEventListener('click', closeSettingsModal);
+    settingsModal.addEventListener('click', (e) => {
+      if (e.target === settingsModal) closeSettingsModal();
+    });
 
-    authAvatarPickBtn.addEventListener('click', () => authAvatarInput.click());
-    authAvatarInput.addEventListener('change', (e) => {
+    settingsUploadAvatarBtn.addEventListener('click', () => settingsAvatarInput.click());
+    settingsAvatarInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
       readImageFileAsDataUrl(file, MAX_AVATAR_BYTES, (imgInfo) => {
-        authDraftAvatar = imgInfo;
-        refreshAuthAvatarPreview();
+        draftSettingsAvatar = imgInfo.dataUrl;
+        refreshSettingsModalUI();
         lucide.createIcons();
       });
+      settingsAvatarInput.value = '';
     });
 
-    authAvatarClearBtn.addEventListener('click', () => {
-      authDraftAvatar = null;
-      authAvatarInput.value = '';
-      refreshAuthAvatarPreview();
+    settingsRemoveAvatarBtn.addEventListener('click', () => {
+      draftSettingsAvatar = null;
+      settingsAvatarInput.value = '';
+      refreshSettingsModalUI();
       lucide.createIcons();
     });
 
-    sidebarAvatarBtn.addEventListener('click', () => sidebarAvatarInput.click());
-    sidebarAvatarInput.addEventListener('change', async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file || !currentUser) return;
-      readImageFileAsDataUrl(file, MAX_AVATAR_BYTES, async (imgInfo) => {
-        currentUser.avatarUrl = imgInfo.dataUrl;
-        await persistAccountRecord(currentUser.email, '', currentUser.displayName, currentUser.avatarUrl);
-        await syncCurrentUserPresence(currentUser.status || 'online');
-        showToast('Profile picture updated', 'success');
-      });
-      sidebarAvatarInput.value = '';
+    settingsDisplayNameInput.addEventListener('input', refreshSettingsModalUI);
+
+    settingsSoundToggleBtn.addEventListener('click', () => {
+      draftSettingsSound = !draftSettingsSound;
+      refreshSettingsModalUI();
+    });
+
+    settingsResetLayoutBtn.addEventListener('click', () => {
+      sidebar.style.width = `${DEFAULT_LEFT_WIDTH}px`;
+      membersSidebar.style.width = `${DEFAULT_RIGHT_WIDTH}px`;
+      saveSidebarWidths();
+      showToast('Sidebar widths reset');
+    });
+
+    saveSettingsBtn.addEventListener('click', async () => {
+      if (!currentUser) return;
+      const updatedName = sanitizeDisplayName(settingsDisplayNameInput.value, currentUser.email);
+      currentUser.displayName = updatedName;
+      currentUser.avatarUrl = draftSettingsAvatar && isSafeImageSrc(draftSettingsAvatar) ? draftSettingsAvatar : null;
+      soundEnabled = draftSettingsSound;
+      localStorage.setItem('pulsechat_sound_enabled', String(soundEnabled));
+      updateSoundButtonUI();
+
+      await persistAccountRecord(currentUser.email, '', currentUser.displayName, currentUser.avatarUrl);
+      await syncCurrentUserPresence(currentUser.status || 'online');
+      closeSettingsModal();
+      showToast('Settings & preferences saved', 'success');
     });
 
     saveDisplayNameBtn.addEventListener('click', async () => {
@@ -2275,20 +2499,26 @@
       e.preventDefault();
       const textVal = messageInput.value;
       const imgVal = pendingImage;
+      const vidVal = pendingVideo;
       const locVal = pendingLocation;
       const audVal = pendingAudio;
-      if (!textVal.trim() && !imgVal && !locVal && !audVal) return;
+      if (!textVal.trim() && !imgVal && !vidVal && !locVal && !audVal) return;
 
       messageInput.value = '';
       clearPendingImage();
+      clearPendingVideo();
       clearPendingLocation();
       clearPendingAudio();
       emojiBar.classList.add('hidden');
-      await sendMessage(textVal, imgVal, locVal, audVal);
+      await sendMessage(textVal, imgVal, locVal, audVal, vidVal);
     });
 
     attachImageBtn.addEventListener('click', () => {
       imageFileInput.click();
+    });
+
+    attachVideoBtn.addEventListener('click', () => {
+      videoFileInput.click();
     });
 
     attachLocationBtn.addEventListener('click', requestCurrentLocation);
@@ -2303,6 +2533,7 @@
       showToast(soundEnabled ? 'Sound effects enabled' : 'Sound effects muted');
     });
 
+    clearPendingVideoBtn.addEventListener('click', clearPendingVideo);
     clearPendingLocationBtn.addEventListener('click', clearPendingLocation);
     clearPendingAudioBtn.addEventListener('click', clearPendingAudio);
     clearPendingImageBtn.addEventListener('click', clearPendingImage);
@@ -2311,6 +2542,13 @@
       const file = e.target.files && e.target.files[0];
       if (file) {
         setPendingImage(file);
+      }
+    });
+
+    videoFileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) {
+        setPendingVideo(file);
       }
     });
 
@@ -2370,6 +2608,21 @@
       return null;
     }
 
+    function extractDroppedVideoFile(dataTransfer) {
+      if (!dataTransfer) return null;
+      const files = dataTransfer.files;
+      if (files && files.length > 0) {
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i];
+          const lower = (f.name || '').toLowerCase();
+          if ((f.type && f.type.startsWith('video/')) || ['.mp4', '.webm', '.mov', '.m4v', '.ogg'].some(ext => lower.endsWith(ext))) {
+            return f;
+          }
+        }
+      }
+      return null;
+    }
+
     messagesContainer.addEventListener('dragover', (e) => {
       e.preventDefault();
       messagesContainer.classList.add('bg-indigo-950/20', 'ring-2', 'ring-inset', 'ring-indigo-500/40');
@@ -2382,9 +2635,14 @@
     messagesContainer.addEventListener('drop', (e) => {
       e.preventDefault();
       messagesContainer.classList.remove('bg-indigo-950/20', 'ring-2', 'ring-inset', 'ring-indigo-500/40');
-      const file = extractDroppedImageFile(e.dataTransfer);
-      if (file) {
-        setPendingImage(file);
+      const vidFile = extractDroppedVideoFile(e.dataTransfer);
+      if (vidFile) {
+        setPendingVideo(vidFile);
+        return;
+      }
+      const imgFile = extractDroppedImageFile(e.dataTransfer);
+      if (imgFile) {
+        setPendingImage(imgFile);
       }
     });
 
@@ -2467,7 +2725,6 @@
     (async function init() {
       applySavedSidebarWidths();
       updateSoundButtonUI();
-      refreshAuthAvatarPreview();
       await loadPreMadeAccounts();
 
       const savedSession = sessionStorage.getItem('pulsechat_active_session');
