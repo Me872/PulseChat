@@ -378,6 +378,40 @@
 
       <!-- Message Input Bar + Pending Image Attachment Preview -->
       <footer class="p-3 sm:p-4 border-t border-slate-800 bg-slate-900/40 shrink-0">
+        <!-- Pending Location Attachment Strip -->
+        <div id="location-preview-bar" class="hidden mb-2.5 p-2.5 rounded-xl bg-slate-900 border border-emerald-500/40 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+              <i data-lucide="map-pin" class="w-4 h-4"></i>
+            </div>
+            <div class="min-w-0">
+              <div id="pending-location-label" class="text-xs font-medium text-white truncate">Location pin</div>
+              <div id="pending-location-coords" class="text-[11px] font-mono text-slate-400 truncate"></div>
+            </div>
+          </div>
+          <button type="button" id="clear-pending-location-btn" title="Remove location"
+            class="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition shrink-0">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Pending Audio Recording Strip -->
+        <div id="audio-preview-bar" class="hidden mb-2.5 p-2.5 rounded-xl bg-slate-900 border border-violet-500/40 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0 flex-1">
+            <div class="w-9 h-9 rounded-lg bg-violet-500/15 border border-violet-500/30 text-violet-400 flex items-center justify-center shrink-0">
+              <i data-lucide="mic" class="w-4 h-4"></i>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div id="pending-audio-name" class="text-xs font-medium text-white truncate">Voice recording</div>
+              <audio id="pending-audio-player" controls class="w-full h-8 mt-1"></audio>
+            </div>
+          </div>
+          <button type="button" id="clear-pending-audio-btn" title="Remove recording"
+            class="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition shrink-0">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+
         <!-- Pending Image Preview Strip -->
         <div id="image-preview-bar" class="hidden mb-2.5 p-2.5 rounded-xl bg-slate-900 border border-indigo-500/40 flex items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
@@ -411,6 +445,21 @@
           <button type="button" id="attach-image-btn" title="Attach Image (PNG supported)"
             class="p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0">
             <i data-lucide="image" class="w-5 h-5"></i>
+          </button>
+
+          <button type="button" id="attach-location-btn" title="Share Location"
+            class="p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-emerald-400 transition shrink-0">
+            <i data-lucide="map-pin" class="w-5 h-5"></i>
+          </button>
+
+          <button type="button" id="record-audio-btn" title="Record Voice Message"
+            class="p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-violet-400 transition shrink-0">
+            <i data-lucide="mic" class="w-5 h-5"></i>
+          </button>
+
+          <button type="button" id="toggle-sound-btn" title="Toggle Sound Effects"
+            class="p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-emerald-400 hover:text-emerald-300 transition shrink-0">
+            <i id="sound-toggle-icon" data-lucide="volume-2" class="w-5 h-5"></i>
           </button>
 
           <button type="button" id="toggle-emoji-btn" title="Insert Emoji"
@@ -469,6 +518,8 @@
       getDoc,
       setDoc,
       addDoc,
+      deleteDoc,
+      updateDoc,
       collection,
       onSnapshot
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
@@ -479,6 +530,8 @@
     const GIANT_GROUP_ID = 'everyone';
     const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
     const MAX_AVATAR_BYTES = 1024 * 1024;
+    const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
+    const REACTION_EMOJIS = ['👍', '❤️', '😂', '🔥', '😮', '🎉'];
     const DEFAULT_LEFT_WIDTH = 300;
     const DEFAULT_RIGHT_WIDTH = 300;
     const MIN_SIDEBAR_WIDTH = 210;
@@ -522,6 +575,13 @@
     let liveUsersMap = {};
     let allMessages = [];
     let pendingImage = null;
+    let pendingLocation = null;
+    let pendingAudio = null;
+    let soundEnabled = localStorage.getItem('pulsechat_sound_enabled') !== 'false';
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let isRecordingAudio = false;
+    let audioCtx = null;
 
     let unsubscribeAccounts = null;
     let unsubscribeUsers = null;
@@ -573,6 +633,21 @@
     const messageInput = document.getElementById('message-input');
     const imageFileInput = document.getElementById('image-file-input');
     const attachImageBtn = document.getElementById('attach-image-btn');
+    const attachLocationBtn = document.getElementById('attach-location-btn');
+    const recordAudioBtn = document.getElementById('record-audio-btn');
+    const toggleSoundBtn = document.getElementById('toggle-sound-btn');
+    const soundToggleIcon = document.getElementById('sound-toggle-icon');
+
+    const locationPreviewBar = document.getElementById('location-preview-bar');
+    const pendingLocationLabel = document.getElementById('pending-location-label');
+    const pendingLocationCoords = document.getElementById('pending-location-coords');
+    const clearPendingLocationBtn = document.getElementById('clear-pending-location-btn');
+
+    const audioPreviewBar = document.getElementById('audio-preview-bar');
+    const pendingAudioName = document.getElementById('pending-audio-name');
+    const pendingAudioPlayer = document.getElementById('pending-audio-player');
+    const clearPendingAudioBtn = document.getElementById('clear-pending-audio-btn');
+
     const imagePreviewBar = document.getElementById('image-preview-bar');
     const pendingImageThumb = document.getElementById('pending-image-thumb');
     const pendingImageName = document.getElementById('pending-image-name');
@@ -893,6 +968,186 @@
       imagePreviewBar.classList.add('hidden');
     }
 
+    function setPendingLocation(locObj) {
+      pendingLocation = locObj;
+      pendingLocationLabel.textContent = locObj.label || 'Pinned Location';
+      pendingLocationCoords.textContent = `${locObj.lat.toFixed(5)}, ${locObj.lng.toFixed(5)}`;
+      locationPreviewBar.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function clearPendingLocation() {
+      pendingLocation = null;
+      pendingLocationLabel.textContent = '';
+      pendingLocationCoords.textContent = '';
+      locationPreviewBar.classList.add('hidden');
+    }
+
+    function setPendingAudio(audioObj) {
+      pendingAudio = audioObj;
+      pendingAudioName.textContent = `${audioObj.name || 'Voice recording'} (${formatFileSize(audioObj.size)})`;
+      pendingAudioPlayer.src = audioObj.dataUrl;
+      audioPreviewBar.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function clearPendingAudio() {
+      pendingAudio = null;
+      pendingAudioPlayer.pause();
+      pendingAudioPlayer.src = '';
+      pendingAudioName.textContent = '';
+      audioPreviewBar.classList.add('hidden');
+    }
+
+    function playChatTone(kind = 'send') {
+      if (!soundEnabled) return;
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        if (!audioCtx) audioCtx = new AudioContextClass();
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+
+        if (kind === 'send') {
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(780, now + 0.09);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        } else if (kind === 'react') {
+          osc.frequency.setValueAtTime(660, now);
+          osc.frequency.exponentialRampToValueAtTime(880, now + 0.07);
+          gain.gain.setValueAtTime(0.05, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.09);
+        } else if (kind === 'delete') {
+          osc.frequency.setValueAtTime(360, now);
+          osc.frequency.exponentialRampToValueAtTime(180, now + 0.12);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.14);
+        } else {
+          osc.frequency.setValueAtTime(587.33, now);
+          osc.frequency.setValueAtTime(783.99, now + 0.07);
+          gain.gain.setValueAtTime(0.05, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.17);
+        }
+      } catch (_) {}
+    }
+
+    function updateSoundButtonUI() {
+      if (!toggleSoundBtn || !soundToggleIcon) return;
+      soundToggleIcon.setAttribute('data-lucide', soundEnabled ? 'volume-2' : 'volume-x');
+      toggleSoundBtn.className = soundEnabled
+        ? 'p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-emerald-400 hover:text-emerald-300 transition shrink-0'
+        : 'p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-500 hover:text-slate-300 transition shrink-0';
+      lucide.createIcons();
+    }
+
+    function requestCurrentLocation() {
+      if (!navigator.geolocation) {
+        showToast('Geolocation is not supported in this browser.', 'error');
+        return;
+      }
+      showToast('Fetching your current location...');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          setPendingLocation({
+            label: 'Current Location',
+            lat,
+            lng
+          });
+          playChatTone('send');
+          showToast('Location pinned to message draft', 'success');
+        },
+        () => {
+          showToast('Location permission denied or unavailable.', 'error');
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    async function toggleVoiceRecording() {
+      if (isRecordingAudio && mediaRecorder) {
+        mediaRecorder.stop();
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+        showToast('Voice recording is not supported in this browser.', 'error');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioChunks = [];
+        mediaRecorder = new MediaRecorder(stream);
+        isRecordingAudio = true;
+        recordAudioBtn.classList.add('bg-rose-600/20', 'border-rose-500/50', 'text-rose-400', 'animate-pulse');
+        recordAudioBtn.title = 'Stop Recording';
+
+        mediaRecorder.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) {
+            audioChunks.push(ev.data);
+          }
+        };
+
+        mediaRecorder.onstop = () => {
+          stream.getTracks().forEach(t => t.stop());
+          isRecordingAudio = false;
+          recordAudioBtn.classList.remove('bg-rose-600/20', 'border-rose-500/50', 'text-rose-400', 'animate-pulse');
+          recordAudioBtn.title = 'Record Voice Message';
+
+          const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+          audioChunks = [];
+          if (blob.size === 0) return;
+          if (blob.size > MAX_AUDIO_BYTES) {
+            showToast('Voice recording is too large (max 2 MB).', 'error');
+            return;
+          }
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const dataUrl = ev.target && ev.target.result;
+            if (typeof dataUrl === 'string' && dataUrl.startsWith('data:audio/')) {
+              setPendingAudio({
+                dataUrl,
+                name: 'voice-message.webm',
+                size: blob.size
+              });
+              playChatTone('send');
+              showToast('Voice recording ready to send', 'success');
+            }
+          };
+          reader.readAsDataURL(blob);
+        };
+
+        mediaRecorder.start();
+        showToast('Recording voice message... click mic again to stop');
+      } catch (_) {
+        isRecordingAudio = false;
+        recordAudioBtn.classList.remove('bg-rose-600/20', 'border-rose-500/50', 'text-rose-400', 'animate-pulse');
+        showToast('Microphone access denied or unavailable.', 'error');
+      }
+    }
+
     function openLightbox(src, caption = 'Shared image') {
       if (!isSafeImageSrc(src)) return;
       lightboxImg.src = src;
@@ -1149,101 +1404,120 @@
         unsubscribeAccounts = onSnapshot(accountsCol, (snapshot) => {
           const remoteAccounts = [];
           snapshot.forEach(docSnap => {
-            const data = docSnap.data();
-            if (data && data.email) {
+            const d = docSnap.data();
+            if (d && d.email) {
               remoteAccounts.push({
-                email: data.email,
-                password: data.password || '',
-                displayName: data.displayName || '',
-                avatarUrl: data.avatarUrl || null
+                email: d.email.toLowerCase(),
+                password: d.password || '',
+                displayName: d.displayName || '',
+                avatarUrl: d.avatarUrl || null
               });
             }
           });
           allowedAccounts = mergeAccountsList(allowedAccounts, remoteAccounts);
-          renderAllViews();
-        }, (_) => {});
+          renderMembersRosterAndCounts();
+        });
 
         const presenceCol = collection(db, 'artifacts', appId, 'public', 'data', 'presence');
         unsubscribeUsers = onSnapshot(presenceCol, (snapshot) => {
           const updated = {};
           snapshot.forEach(docSnap => {
-            const data = docSnap.data();
-            if (data && data.email) {
-              updated[data.email.toLowerCase()] = data;
+            const d = docSnap.data();
+            if (d && d.email) {
+              updated[d.email.toLowerCase()] = d;
             }
           });
           applyRemotePresenceMap(updated);
-        }, (err) => {
-          console.error('Presence listener error:', err);
         });
 
         const messagesCol = collection(db, 'artifacts', appId, 'public', 'data', 'messages');
         unsubscribeMessages = onSnapshot(messagesCol, (snapshot) => {
-          const list = [];
+          const msgs = [];
           snapshot.forEach(docSnap => {
-            const data = docSnap.data();
-            if (!data.roomId || data.roomId === GIANT_GROUP_ID) {
-              list.push({ id: docSnap.id, ...data });
+            const d = docSnap.data();
+            if (!d.roomId || d.roomId === GIANT_GROUP_ID) {
+              msgs.push({ id: docSnap.id, ...d });
             }
           });
-          list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-          allMessages = list;
+          msgs.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+          allMessages = msgs;
           renderMessages();
-        }, (err) => {
-          console.error('Messages listener error:', err);
         });
       } else {
-        const storedPresence = JSON.parse(localStorage.getItem('pulsechat_fallback_presence') || '{}');
-        applyRemotePresenceMap(storedPresence);
+        try {
+          const storedPresence = JSON.parse(localStorage.getItem('pulsechat_fallback_presence') || '{}');
+          applyRemotePresenceMap(storedPresence);
+        } catch (_) {}
 
-        const storedMsgs = JSON.parse(localStorage.getItem('pulsechat_fallback_messages') || '[]')
-          .filter(m => !m.roomId || m.roomId === GIANT_GROUP_ID);
-        allMessages = storedMsgs;
-        renderAllViews();
+        try {
+          const storedMsgs = JSON.parse(localStorage.getItem('pulsechat_fallback_messages') || '[]')
+            .filter(m => !m.roomId || m.roomId === GIANT_GROUP_ID)
+            .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+          allMessages = storedMsgs;
+          renderMessages();
+        } catch (_) {}
 
-        window.addEventListener('storage', handleFallbackStorageEvent);
-      }
-    }
+        if (localSyncChannel) {
+          localSyncChannel.onmessage = (event) => {
+            const msg = event.data;
+            if (!msg || !msg.type) return;
 
-    function handleFallbackStorageEvent(e) {
-      if (e.key === 'pulsechat_fallback_presence') {
-        applyRemotePresenceMap(JSON.parse(e.newValue || '{}'));
-      } else if (e.key === 'pulsechat_fallback_messages') {
-        allMessages = JSON.parse(e.newValue || '[]')
-          .filter(m => !m.roomId || m.roomId === GIANT_GROUP_ID);
-        renderMessages();
-      } else if (e.key === 'pulsechat_created_accounts') {
-        loadPreMadeAccounts().then(() => renderAllViews());
+            if (msg.type === 'presence' && msg.payload && msg.payload.email) {
+              const email = msg.payload.email.toLowerCase();
+              if (currentUser && email === currentUser.email) return;
+              liveUsersMap[email] = msg.payload;
+              renderMembersRosterAndCounts();
+              renderMessages();
+            } else if (msg.type === 'message' && msg.payload) {
+              const incoming = msg.payload;
+              if (incoming.roomId && incoming.roomId !== GIANT_GROUP_ID) return;
+              const idx = allMessages.findIndex(m => m.id === incoming.id);
+              if (idx >= 0) {
+                allMessages[idx] = { ...allMessages[idx], ...incoming };
+              } else {
+                allMessages.push(incoming);
+              }
+              allMessages.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+              try {
+                localStorage.setItem('pulsechat_fallback_messages', JSON.stringify(allMessages));
+              } catch (_) {}
+              renderMessages();
+            } else if (msg.type === 'delete_message' && msg.payload && msg.payload.id) {
+              allMessages = allMessages.filter(m => m.id !== msg.payload.id);
+              try {
+                localStorage.setItem('pulsechat_fallback_messages', JSON.stringify(allMessages));
+              } catch (_) {}
+              renderMessages();
+            } else if (msg.type === 'account_created' && msg.payload) {
+              allowedAccounts = mergeAccountsList(allowedAccounts, [msg.payload]);
+              renderMembersRosterAndCounts();
+            }
+          };
+        }
       }
     }
 
     function stopRealtimeListeners() {
-      if (unsubscribeAccounts) { unsubscribeAccounts(); unsubscribeAccounts = null; }
-      if (unsubscribeUsers) { unsubscribeUsers(); unsubscribeUsers = null; }
-      if (unsubscribeMessages) { unsubscribeMessages(); unsubscribeMessages = null; }
-      window.removeEventListener('storage', handleFallbackStorageEvent);
+      if (typeof unsubscribeAccounts === 'function') {
+        unsubscribeAccounts();
+        unsubscribeAccounts = null;
+      }
+      if (typeof unsubscribeUsers === 'function') {
+        unsubscribeUsers();
+        unsubscribeUsers = null;
+      }
+      if (typeof unsubscribeMessages === 'function') {
+        unsubscribeMessages();
+        unsubscribeMessages = null;
+      }
     }
 
-    if (localSyncChannel) {
-      localSyncChannel.onmessage = (event) => {
-        const { type, payload } = event.data || {};
-        if (type === 'presence') {
-          applyRemotePresenceMap(JSON.parse(localStorage.getItem('pulsechat_fallback_presence') || '{}'));
-        } else if (type === 'message') {
-          allMessages = JSON.parse(localStorage.getItem('pulsechat_fallback_messages') || '[]')
-            .filter(m => !m.roomId || m.roomId === GIANT_GROUP_ID);
-          renderMessages();
-        } else if (type === 'account_created' && payload) {
-          allowedAccounts = mergeAccountsList(allowedAccounts, [payload]);
-          renderAllViews();
-        }
-      };
-    }
-
-    async function sendMessage(text, imageObj = null) {
+    async function sendMessage(text, imageObj = null, locationObj = null, audioObj = null) {
       const cleanText = (text || '').trim();
       const hasImage = imageObj && isSafeImageSrc(imageObj.dataUrl);
-      if ((!cleanText && !hasImage) || !currentUser) return;
+      const hasLocation = locationObj && typeof locationObj.lat === 'number' && typeof locationObj.lng === 'number';
+      const hasAudio = audioObj && typeof audioObj.dataUrl === 'string' && audioObj.dataUrl.startsWith('data:audio/');
+      if ((!cleanText && !hasImage && !hasLocation && !hasAudio) || !currentUser) return;
 
       const msgPayload = {
         roomId: GIANT_GROUP_ID,
@@ -1254,6 +1528,14 @@
         imageDataUrl: hasImage ? imageObj.dataUrl : null,
         imageName: hasImage ? (imageObj.name || 'image.png') : null,
         isPng: hasImage ? Boolean(imageObj.isPng) : false,
+        location: hasLocation ? {
+          label: locationObj.label || 'Shared Location',
+          lat: locationObj.lat,
+          lng: locationObj.lng
+        } : null,
+        audioDataUrl: hasAudio ? audioObj.dataUrl : null,
+        audioName: hasAudio ? (audioObj.name || 'voice-message.webm') : null,
+        reactions: {},
         createdAt: Date.now()
       };
 
@@ -1261,9 +1543,10 @@
         try {
           const messagesCol = collection(db, 'artifacts', appId, 'public', 'data', 'messages');
           await addDoc(messagesCol, msgPayload);
+          playChatTone('send');
         } catch (err) {
           console.error('Failed to send message:', err);
-          showToast('Could not send message. Image may be too large or connection failed.', 'error');
+          showToast('Could not send message. Attachment may be too large or connection failed.', 'error');
         }
       } else {
         const localMsg = { id: 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), ...msgPayload };
@@ -1272,13 +1555,95 @@
           localStorage.setItem('pulsechat_fallback_messages', JSON.stringify(allMessages));
         } catch (err) {
           allMessages.pop();
-          showToast('Storage quota reached. Try a smaller image.', 'error');
+          showToast('Storage quota reached. Try a smaller attachment.', 'error');
           return;
         }
         if (localSyncChannel) {
           localSyncChannel.postMessage({ type: 'message', payload: localMsg });
         }
+        playChatTone('send');
         renderMessages();
+      }
+    }
+
+    async function toggleMessageReaction(msgId, emoji) {
+      if (!currentUser || !msgId || !emoji) return;
+      const target = allMessages.find(m => m.id === msgId);
+      if (!target) return;
+
+      const currentReactions = target.reactions && typeof target.reactions === 'object'
+        ? JSON.parse(JSON.stringify(target.reactions))
+        : {};
+      const usersForEmoji = Array.isArray(currentReactions[emoji]) ? [...currentReactions[emoji]] : [];
+      const userIdx = usersForEmoji.indexOf(currentUser.email);
+
+      if (userIdx >= 0) {
+        usersForEmoji.splice(userIdx, 1);
+      } else {
+        usersForEmoji.push(currentUser.email);
+      }
+
+      if (usersForEmoji.length > 0) {
+        currentReactions[emoji] = usersForEmoji;
+      } else {
+        delete currentReactions[emoji];
+      }
+
+      target.reactions = currentReactions;
+      playChatTone('react');
+      renderMessages();
+
+      if (firebaseReady && db && auth && auth.currentUser && !String(msgId).startsWith('msg_')) {
+        try {
+          const msgDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'messages', msgId);
+          await updateDoc(msgDocRef, { reactions: currentReactions });
+        } catch (err) {
+          console.error('Failed to update reaction:', err);
+        }
+      } else {
+        const storedMsgs = JSON.parse(localStorage.getItem('pulsechat_fallback_messages') || '[]')
+          .filter(m => !m.roomId || m.roomId === GIANT_GROUP_ID);
+        const updatedStored = storedMsgs.map(m => m.id === msgId ? { ...m, reactions: currentReactions } : m);
+        try {
+          localStorage.setItem('pulsechat_fallback_messages', JSON.stringify(updatedStored));
+        } catch (_) {}
+        allMessages = updatedStored;
+        if (localSyncChannel) {
+          localSyncChannel.postMessage({ type: 'message', payload: { id: msgId, reactions: currentReactions } });
+        }
+      }
+    }
+
+    async function deleteMessageById(msgId) {
+      if (!currentUser || !msgId) return;
+      const target = allMessages.find(m => m.id === msgId);
+      if (!target || (target.senderEmail || '').toLowerCase() !== currentUser.email) {
+        showToast('You can only delete your own messages.', 'error');
+        return;
+      }
+
+      allMessages = allMessages.filter(m => m.id !== msgId);
+      playChatTone('delete');
+      renderMessages();
+      showToast('Message deleted');
+
+      if (firebaseReady && db && auth && auth.currentUser && !String(msgId).startsWith('msg_')) {
+        try {
+          const msgDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'messages', msgId);
+          await deleteDoc(msgDocRef);
+        } catch (err) {
+          console.error('Failed to delete message:', err);
+        }
+      } else {
+        const storedMsgs = JSON.parse(localStorage.getItem('pulsechat_fallback_messages') || '[]')
+          .filter(m => !m.roomId || m.roomId === GIANT_GROUP_ID)
+          .filter(m => m.id !== msgId);
+        try {
+          localStorage.setItem('pulsechat_fallback_messages', JSON.stringify(storedMsgs));
+        } catch (_) {}
+        if (localSyncChannel) {
+          localSyncChannel.postMessage({ type: 'delete_message', payload: { id: msgId } });
+        }
       }
     }
 
@@ -1697,12 +2062,89 @@
           ? `<div class="whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(msg.text)}</div>`
           : '';
 
+        const hasLocation = msg.location && typeof msg.location.lat === 'number' && typeof msg.location.lng === 'number';
+        const mapsUrl = hasLocation
+          ? `https://www.google.com/maps?q=${encodeURIComponent(msg.location.lat)},${encodeURIComponent(msg.location.lng)}`
+          : '';
+        const locationHtml = hasLocation
+          ? `<a href="${escapeHtml(mapsUrl)}" target="_blank" rel="noopener noreferrer"
+               class="${(hasText || hasImage) ? 'mt-2' : ''} flex items-center gap-2.5 p-2.5 rounded-xl border ${
+                 isMe
+                   ? 'bg-indigo-700/60 border-indigo-400/30 text-white hover:bg-indigo-700/80'
+                   : 'bg-slate-950/70 border-slate-700/70 text-emerald-300 hover:bg-slate-950'
+               } transition">
+               <i data-lucide="map-pin" class="w-4 h-4 shrink-0 text-emerald-400"></i>
+               <div class="min-w-0 flex-1">
+                 <div class="text-xs font-semibold truncate">${escapeHtml(msg.location.label || 'Pinned Location')}</div>
+                 <div class="text-[10px] font-mono opacity-80 truncate">${msg.location.lat.toFixed(5)}, ${msg.location.lng.toFixed(5)}</div>
+               </div>
+               <i data-lucide="external-link" class="w-3.5 h-3.5 shrink-0 opacity-75"></i>
+             </a>`
+          : '';
+
+        const hasAudio = typeof msg.audioDataUrl === 'string' && msg.audioDataUrl.startsWith('data:audio/');
+        const audioHtml = hasAudio
+          ? `<div class="${(hasText || hasImage || hasLocation) ? 'mt-2' : ''} p-2 rounded-xl ${
+               isMe ? 'bg-indigo-700/60 border border-indigo-400/30' : 'bg-slate-950/70 border border-slate-700/70'
+             }">
+               <div class="text-[10px] font-medium mb-1 opacity-80 flex items-center gap-1">
+                 <i data-lucide="mic" class="w-3 h-3"></i>
+                 <span>${escapeHtml(msg.audioName || 'Voice message')}</span>
+               </div>
+               <audio controls src="${escapeHtml(msg.audioDataUrl)}" class="w-full max-w-xs h-8"></audio>
+             </div>`
+          : '';
+
+        const reactionsObj = msg.reactions && typeof msg.reactions === 'object' ? msg.reactions : {};
+        const reactionChipsHtml = Object.entries(reactionsObj)
+          .filter(([, users]) => Array.isArray(users) && users.length > 0)
+          .map(([emoji, users]) => {
+            const reactedByMe = users.includes(currentUser.email);
+            return `
+              <button type="button" data-react-emoji="${escapeHtml(emoji)}"
+                class="reaction-chip-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border transition ${
+                  reactedByMe
+                    ? 'bg-indigo-600/30 border-indigo-400 text-white font-semibold'
+                    : 'bg-slate-900/90 border-slate-700 text-slate-300 hover:border-slate-500'
+                }" title="${escapeHtml(users.join(', '))}">
+                <span>${escapeHtml(emoji)}</span>
+                <span class="font-mono text-[11px]">${users.length}</span>
+              </button>
+            `;
+          }).join('');
+
+        const pickerButtonsHtml = REACTION_EMOJIS.map(emoji => `
+          <button type="button" data-pick-emoji="${escapeHtml(emoji)}"
+            class="reaction-pick-btn hover:bg-slate-800 px-1.5 py-0.5 rounded-lg text-xs transition">
+            ${escapeHtml(emoji)}
+          </button>
+        `).join('');
+
+        const deleteBtnHtml = isMe
+          ? `<button type="button" data-delete-msg="true" title="Delete message"
+               class="delete-msg-btn p-1 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800/80 transition ml-1">
+               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+             </button>`
+          : '';
+
         bubble.innerHTML = `
           ${senderHeader}
           ${imageHtml}
           ${textHtml}
+          ${locationHtml}
+          ${audioHtml}
           <div class="text-[10px] mt-1 ${isMe ? 'text-indigo-200 text-right' : 'text-slate-500'}">
             ${formatTime(msg.createdAt)}
+          </div>
+        `;
+
+        const metaBar = document.createElement('div');
+        metaBar.className = `mt-1 flex items-center gap-1.5 flex-wrap ${isMe ? 'justify-end' : 'justify-start'}`;
+        metaBar.innerHTML = `
+          ${reactionChipsHtml}
+          <div class="inline-flex items-center bg-slate-900/90 border border-slate-800 rounded-xl px-1 py-0.5">
+            ${pickerButtonsHtml}
+            ${deleteBtnHtml}
           </div>
         `;
 
@@ -1715,10 +2157,37 @@
           }
         }
 
-        row.appendChild(bubble);
+        metaBar.querySelectorAll('.reaction-chip-btn').forEach(chip => {
+          chip.addEventListener('click', () => {
+            toggleMessageReaction(msg.id, chip.dataset.reactEmoji);
+          });
+        });
+
+        metaBar.querySelectorAll('.reaction-pick-btn').forEach(pickBtn => {
+          pickBtn.addEventListener('click', () => {
+            toggleMessageReaction(msg.id, pickBtn.dataset.pickEmoji);
+          });
+        });
+
+        const delBtn = metaBar.querySelector('.delete-msg-btn');
+        if (delBtn) {
+          delBtn.addEventListener('click', () => {
+            deleteMessageById(msg.id);
+          });
+        }
+
+        const msgColumn = document.createElement('div');
+        msgColumn.className = `flex flex-col max-w-[82%] sm:max-w-[70%] ${isMe ? 'items-end' : 'items-start'}`;
+        bubble.classList.remove('max-w-[82%]', 'sm:max-w-[70%]');
+        bubble.classList.add('w-fit', 'max-w-full');
+        msgColumn.appendChild(bubble);
+        msgColumn.appendChild(metaBar);
+
+        row.appendChild(msgColumn);
         messagesContainer.appendChild(row);
       });
 
+      lucide.createIcons();
       messagesContainer.scrollTop = messagesContainer.scrollHeight;
     }
 
@@ -1806,17 +2275,37 @@
       e.preventDefault();
       const textVal = messageInput.value;
       const imgVal = pendingImage;
-      if (!textVal.trim() && !imgVal) return;
+      const locVal = pendingLocation;
+      const audVal = pendingAudio;
+      if (!textVal.trim() && !imgVal && !locVal && !audVal) return;
 
       messageInput.value = '';
       clearPendingImage();
+      clearPendingLocation();
+      clearPendingAudio();
       emojiBar.classList.add('hidden');
-      await sendMessage(textVal, imgVal);
+      await sendMessage(textVal, imgVal, locVal, audVal);
     });
 
     attachImageBtn.addEventListener('click', () => {
       imageFileInput.click();
     });
+
+    attachLocationBtn.addEventListener('click', requestCurrentLocation);
+    recordAudioBtn.addEventListener('click', toggleVoiceRecording);
+    toggleSoundBtn.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      localStorage.setItem('pulsechat_sound_enabled', String(soundEnabled));
+      updateSoundButtonUI();
+      if (soundEnabled) {
+        playChatTone('notify');
+      }
+      showToast(soundEnabled ? 'Sound effects enabled' : 'Sound effects muted');
+    });
+
+    clearPendingLocationBtn.addEventListener('click', clearPendingLocation);
+    clearPendingAudioBtn.addEventListener('click', clearPendingAudio);
+    clearPendingImageBtn.addEventListener('click', clearPendingImage);
 
     imageFileInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
@@ -1825,8 +2314,6 @@
       }
     });
 
-    clearPendingImageBtn.addEventListener('click', clearPendingImage);
-
     function extractImageFileFromClipboard(clipboardData) {
       if (!clipboardData) return null;
       const items = clipboardData.items;
@@ -1834,14 +2321,9 @@
         for (let i = 0; i < items.length; i++) {
           const item = items[i];
           const itemType = (item.type || '').toLowerCase();
-          if (itemType === 'image/png' || itemType.startsWith('image/')) {
+          if (item.kind === 'file' && itemType.startsWith('image/')) {
             const file = item.getAsFile();
-            if (file) {
-              if (itemType === 'image/png' && (!file.name || !file.name.toLowerCase().endsWith('.png'))) {
-                return new File([file], 'pasted-image.png', { type: 'image/png' });
-              }
-              return file;
-            }
+            if (file) return file;
           }
         }
       }
@@ -1984,6 +2466,7 @@
     // -----------------------------------------------------------------------
     (async function init() {
       applySavedSidebarWidths();
+      updateSoundButtonUI();
       refreshAuthAvatarPreview();
       await loadPreMadeAccounts();
 
