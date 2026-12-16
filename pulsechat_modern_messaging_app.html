@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseChat — Giant Group Chat & Email Messaging</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.5);
+    }
+    /* Subtle transparency checker pattern for PNG images with alpha channels */
+    .png-alpha-bg {
+      background-color: #0f172a;
+      background-image:
+        linear-gradient(45deg, rgba(148, 163, 184, 0.14) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(148, 163, 184, 0.14) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(148, 163, 184, 0.14) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(148, 163, 184, 0.14) 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased selection:bg-indigo-500 selection:text-white overflow-hidden h-screen w-screen">
+
+  <!-- ===================================================================== -->
+  <!-- SEPARATE PRE-MADE ACCOUNTS FILE: accounts.json                        -->
+  <!-- Only accounts listed here (or in a sibling `./accounts.json` file)    -->
+  <!-- are allowed to sign in with their exact matching password.            -->
+  <!-- No display names — email and password only.                           -->
+  <!-- ===================================================================== -->
+  <script id="accounts.json" type="application/json">
+[
+  {
+    "email": "alex.rivera@pulsechat.io",
+    "password": "Password123!"
+  },
+  {
+    "email": "maya.lin@pulsechat.io",
+    "password": "Password123!"
+  },
+  {
+    "email": "samir@pulsechat.io",
+    "password": "Password123!"
+  },
+  {
+    "email": "chloe.b@pulsechat.io",
+    "password": "Password123!"
+  },
+  {
+    "email": "liam@pulsechat.io",
+    "password": "Password123!"
+  }
+]
+  </script>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- IMAGE LIGHTBOX MODAL (CLICK ANY MESSAGE IMAGE TO INSPECT FULL SIZE)    -->
+  <!-- ===================================================================== -->
+  <div id="image-lightbox" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="relative max-w-4xl w-full max-h-[90vh] flex flex-col items-center gap-3">
+      <div class="w-full flex items-center justify-between text-xs text-slate-300 bg-slate-900/90 border border-slate-800 px-4 py-2.5 rounded-xl">
+        <span id="lightbox-caption" class="font-mono truncate">image</span>
+        <button type="button" id="close-lightbox-btn" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition" title="Close">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <img id="lightbox-img" src="" alt="Full size shared image" class="max-h-[78vh] max-w-full object-contain rounded-2xl border border-slate-800 shadow-2xl png-alpha-bg" />
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 1: EMAIL SIGN-IN & CREATE ACCOUNT SCREEN (EMAIL-ONLY IDENTITY)   -->
+  <!-- ===================================================================== -->
+  <div id="login-view" class="h-full w-full flex items-center justify-center p-4 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-950/60 via-slate-950 to-slate-950 overflow-y-auto">
+    <div class="w-full max-w-md bg-slate-900/90 backdrop-blur-xl border border-slate-800 rounded-2xl shadow-2xl p-6 sm:p-8">
+      <!-- Brand Header -->
+      <div class="flex flex-col items-center text-center mb-6">
+        <div class="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-500 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/25 mb-4">
+          <i data-lucide="hash" class="w-6 h-6 text-white"></i>
+        </div>
+        <h1 class="text-2xl font-bold tracking-tight text-white">PulseChat</h1>
+        <p class="text-sm text-slate-400 mt-1">Email-only identity — join <span class="text-indigo-400 font-mono">#everyone</span> giant group chat</p>
+      </div>
+
+      <!-- Mode Switcher: Sign In vs Create Account -->
+      <div class="grid grid-cols-2 gap-1.5 bg-slate-950/90 p-1 rounded-xl border border-slate-800 mb-5">
+        <button type="button" id="tab-signin-btn"
+          class="py-2 px-3 rounded-lg text-xs font-semibold bg-indigo-600 text-white shadow transition">
+          Sign In
+        </button>
+        <button type="button" id="tab-signup-btn"
+          class="py-2 px-3 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition">
+          Create Account
+        </button>
+      </div>
+
+      <!-- Auth Form (Handles both Sign In and Create Account — No Display Name) -->
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label for="login-email" class="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1.5">Email Address</label>
+          <div class="relative">
+            <i data-lucide="mail" class="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input type="email" id="login-email" required placeholder="alex.rivera@pulsechat.io"
+              class="w-full bg-slate-950/80 border border-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition" />
+          </div>
+        </div>
+
+        <div>
+          <label for="login-password" class="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1.5">Password</label>
+          <div class="relative">
+            <i data-lucide="lock" class="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input type="password" id="login-password" required placeholder="••••••••"
+              class="w-full bg-slate-950/80 border border-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition" />
+          </div>
+        </div>
+
+        <p id="auth-error-box" class="hidden text-xs text-rose-400 bg-rose-950/50 border border-rose-800/60 rounded-xl px-3.5 py-2.5"></p>
+
+        <button type="submit" id="auth-submit-btn"
+          class="w-full bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-semibold py-2.5 px-4 rounded-xl shadow-lg shadow-indigo-600/25 transition flex items-center justify-center gap-2 mt-2">
+          <span id="auth-submit-label">Sign In to #everyone</span>
+          <i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </button>
+      </form>
+
+      <div class="mt-6 pt-4 border-t border-slate-800/80 text-center">
+        <p id="auth-footer-note" class="text-[11px] text-slate-500">
+          Supports pre-made <code class="text-slate-400 font-mono">accounts.json</code> accounts and newly created email accounts.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- VIEW 2: GIANT GROUP CHAT APPLICATION (#everyone ONLY)                 -->
+  <!-- ===================================================================== -->
+  <div id="app-view" class="hidden h-full w-full flex overflow-hidden">
+
+    <!-- LEFT SIDEBAR: CHANNEL INFO, LIVE STATUS SUMMARY & USER STATUS SWITCHER -->
+    <aside id="sidebar" class="hidden md:flex w-72 lg:w-80 bg-slate-900 border-r border-slate-800 flex-col h-full shrink-0 transition-all">
+      <!-- Top App Bar -->
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-500 to-violet-500 flex items-center justify-center shadow-md shadow-indigo-500/20">
+            <i data-lucide="hash" class="w-5 h-5 text-white"></i>
+          </div>
+          <div>
+            <h2 class="font-bold text-base text-white leading-tight">PulseChat</h2>
+            <span id="connection-badge" class="text-[11px] text-emerald-400 flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block"></span> Live Sync
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Single Giant Group Chat Channel Card -->
+      <div class="p-3.5 border-b border-slate-800/80">
+        <div class="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          Global Group Chat
+        </div>
+        <div class="w-full p-3.5 rounded-xl flex items-center gap-3 bg-indigo-600/15 border border-indigo-500/40">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-sm shrink-0">
+            <i data-lucide="users" class="w-5 h-5"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-1">
+              <span class="font-semibold text-sm text-white truncate">#everyone</span>
+              <span id="group-online-pill" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+                0 active
+              </span>
+            </div>
+            <div class="text-xs text-slate-400 truncate mt-0.5">All signed-in members</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Member Status Breakdown -->
+      <div class="p-4 flex-1 overflow-y-auto space-y-3">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          Room Status Overview
+        </div>
+        <div class="bg-slate-950/70 border border-slate-800/90 rounded-xl p-3.5 space-y-2.5 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="flex items-center gap-2 text-slate-300">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Online
+            </span>
+            <span id="stat-online-count" class="font-mono font-semibold text-emerald-400">0</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="flex items-center gap-2 text-slate-300">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Away
+            </span>
+            <span id="stat-away-count" class="font-mono font-semibold text-amber-400">0</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="flex items-center gap-2 text-slate-300">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Busy
+            </span>
+            <span id="stat-busy-count" class="font-mono font-semibold text-rose-400">0</span>
+          </div>
+          <div class="flex items-center justify-between pt-1.5 border-t border-slate-800/80">
+            <span class="flex items-center gap-2 text-slate-400">
+              <span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span> Offline
+            </span>
+            <span id="stat-offline-count" class="font-mono font-semibold text-slate-400">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Current Logged-in User Footer + Functioning Display Status Switcher -->
+      <div class="p-3.5 border-t border-slate-800 bg-slate-950/70 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="relative shrink-0">
+              <div id="current-user-avatar" class="w-9 h-9 rounded-full bg-gradient-to-tr from-indigo-500 to-cyan-500 flex items-center justify-center font-bold text-xs text-white">
+                YO
+              </div>
+              <span id="current-user-status-dot" class="w-3 h-3 rounded-full bg-emerald-500 border-2 border-slate-950 absolute bottom-0 right-0"></span>
+            </div>
+            <div class="min-w-0">
+              <div id="current-user-email" class="text-xs font-semibold text-white truncate">you@pulsechat.io</div>
+              <div id="current-user-status-label" class="text-[11px] text-emerald-400 font-medium">Online</div>
+            </div>
+          </div>
+          <button id="logout-btn" title="Sign Out"
+            class="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition shrink-0">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Live Display Status Selector -->
+        <div class="grid grid-cols-4 gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+          <button type="button" data-status="online" class="status-choice-btn py-1 px-1.5 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 bg-slate-800 text-white transition">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span>Online</span>
+          </button>
+          <button type="button" data-status="away" class="status-choice-btn py-1 px-1.5 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 text-slate-400 hover:text-white transition">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span>Away</span>
+          </button>
+          <button type="button" data-status="busy" class="status-choice-btn py-1 px-1.5 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 text-slate-400 hover:text-white transition">
+            <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+            <span>Busy</span>
+          </button>
+          <button type="button" data-status="offline" class="status-choice-btn py-1 px-1.5 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 text-slate-400 hover:text-white transition">
+            <span class="w-2 h-2 rounded-full bg-slate-500"></span>
+            <span>Offline</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CENTER PANEL: #everyone GIANT GROUP CHAT -->
+    <main id="chat-panel" class="flex flex-1 flex-col bg-slate-950 h-full min-w-0 relative">
+
+      <!-- Chat Header -->
+      <header class="h-16 px-4 sm:px-6 border-b border-slate-800 bg-slate-900/60 backdrop-blur-md flex items-center justify-between gap-3 shrink-0">
+        <div class="flex items-center gap-3 min-w-0">
+          <!-- Mobile Sidebar Drawer Toggle -->
+          <button id="mobile-sidebar-btn" title="Account & Status" class="md:hidden p-2 -ml-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+
+          <div class="relative shrink-0">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-500 to-violet-600 flex items-center justify-center font-bold text-sm text-white">
+              <i data-lucide="users" class="w-5 h-5"></i>
+            </div>
+          </div>
+
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="font-semibold text-base text-white truncate">#everyone</span>
+              <span class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                Giant Group Chat
+              </span>
+            </div>
+            <div id="chat-header-sub" class="text-xs text-slate-400 truncate">
+              All signed-in members • <span id="header-member-count">0</span> total
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button type="button" id="toggle-roster-btn" title="Toggle Members Roster"
+            class="lg:hidden p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition">
+            <i data-lucide="users" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </header>
+
+      <!-- Messages Scroll Area (Also supports drag-and-drop images) -->
+      <div id="messages-container" class="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 relative transition-colors">
+        <!-- Real-time group chat messages injected dynamically -->
+      </div>
+
+      <!-- Message Input Bar + Pending Image Attachment Preview -->
+      <footer class="p-3 sm:p-4 border-t border-slate-800 bg-slate-900/40 shrink-0">
+        <!-- Pending Image Preview Strip -->
+        <div id="image-preview-bar" class="hidden mb-2.5 p-2.5 rounded-xl bg-slate-900 border border-indigo-500/40 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <img id="pending-image-thumb" src="" alt="Selected image preview" class="w-14 h-14 rounded-lg object-cover border border-slate-700 shrink-0 png-alpha-bg" />
+            <div class="min-w-0">
+              <div id="pending-image-name" class="text-xs font-medium text-white truncate">image.png</div>
+              <div id="pending-image-meta" class="text-[11px] text-slate-400">Ready to send in #everyone</div>
+            </div>
+          </div>
+          <button type="button" id="clear-pending-image-btn" title="Remove image"
+            class="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition shrink-0">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Quick Emoji Bar -->
+        <div id="emoji-bar" class="hidden mb-2.5 flex flex-wrap gap-1.5 p-2 rounded-xl bg-slate-900 border border-slate-800">
+          <button type="button" class="emoji-btn hover:bg-slate-800 p-1.5 rounded-lg text-base transition">👋</button>
+          <button type="button" class="emoji-btn hover:bg-slate-800 p-1.5 rounded-lg text-base transition">👍</button>
+          <button type="button" class="emoji-btn hover:bg-slate-800 p-1.5 rounded-lg text-base transition">🔥</button>
+          <button type="button" class="emoji-btn hover:bg-slate-800 p-1.5 rounded-lg text-base transition">🚀</button>
+          <button type="button" class="emoji-btn hover:bg-slate-800 p-1.5 rounded-lg text-base transition">🎉</button>
+          <button type="button" class="emoji-btn hover:bg-slate-800 p-1.5 rounded-lg text-base transition">😂</button>
+          <button type="button" class="emoji-btn hover:bg-slate-800 p-1.5 rounded-lg text-base transition">❤️‍🔥</button>
+          <button type="button" class="emoji-btn hover:bg-slate-800 p-1.5 rounded-lg text-base transition">✅</button>
+        </div>
+
+        <form id="message-form" class="flex items-center gap-2">
+          <input type="file" id="image-file-input" accept="image/*,.png,image/png" class="hidden" />
+
+          <button type="button" id="attach-image-btn" title="Attach Image (PNG supported)"
+            class="p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-indigo-400 transition shrink-0">
+            <i data-lucide="image" class="w-5 h-5"></i>
+          </button>
+
+          <button type="button" id="toggle-emoji-btn" title="Insert Emoji"
+            class="p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-amber-400 transition shrink-0">
+            <i data-lucide="smile" class="w-5 h-5"></i>
+          </button>
+
+          <input type="text" id="message-input" autocomplete="off" placeholder="Message #everyone (or paste / drop an image)..."
+            class="flex-1 bg-slate-900 border border-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 rounded-xl px-4 py-3 text-sm text-white placeholder-slate-500 outline-none transition" />
+
+          <button type="submit"
+            class="p-3 sm:px-5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-medium text-sm shadow-lg shadow-indigo-600/20 transition flex items-center gap-2 shrink-0">
+            <span class="hidden sm:inline">Send</span>
+            <i data-lucide="send" class="w-4 h-4"></i>
+          </button>
+        </form>
+      </footer>
+    </main>
+
+    <!-- RIGHT SIDEBAR: LIVE GIANT GROUP CHAT MEMBERS & DISPLAY STATUSES -->
+    <aside id="members-sidebar" class="hidden lg:flex w-72 bg-slate-900/80 border-l border-slate-800 flex-col h-full shrink-0">
+      <div class="h-16 px-4 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="users" class="w-4 h-4 text-indigo-400"></i>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-300">Group Members</h3>
+        </div>
+        <span id="roster-total-badge" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">0</span>
+      </div>
+
+      <div id="members-roster-list" class="flex-1 overflow-y-auto p-3 space-y-4">
+        <!-- Populated dynamically with Online / Away / Busy / Offline sections -->
+      </div>
+    </aside>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION LOGIC (SIGN IN + CREATE ACCOUNT + IMAGE SENDING)          -->
+  <!-- ===================================================================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      createUserWithEmailAndPassword,
+      signInWithCustomToken,
+      signInAnonymously,
+      signOut
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      addDoc,
+      collection,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // -----------------------------------------------------------------------
+    // 1. FIREBASE INITIALIZATION
+    // -----------------------------------------------------------------------
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'pulsechat-global-room';
+    let firebaseConfig = null;
+    try {
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        firebaseConfig = JSON.parse(__firebase_config);
+      }
+    } catch (e) {
+      console.warn('Invalid __firebase_config:', e);
+    }
+
+    let app = null;
+    let auth = null;
+    let db = null;
+    let firebaseReady = false;
+
+    if (firebaseConfig && firebaseConfig.apiKey) {
+      try {
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        firebaseReady = true;
+      } catch (err) {
+        console.error('Firebase init failed:', err);
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 2. APPLICATION STATE
+    // -----------------------------------------------------------------------
+    const GIANT_GROUP_ID = 'everyone';
+    const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024; // 1.5 MB limit for inline/Firestore sync
+    let authMode = 'signin';    // 'signin' | 'signup'
+    let allowedAccounts = []; // Loaded from accounts.json + synced/created accounts
+    let currentUser = null;   // { uid, email, status }
+    let liveUsersMap = {};    // email -> { email, status, updatedAt }
+    let allMessages = [];     // Real-time messages in #everyone
+    let pendingImage = null;    // { dataUrl, name, size }
+    let unsubscribeMessages = null;
+    let unsubscribeUsers = null;
+    let unsubscribeAccounts = null;
+
+    // Cross-tab fallback channel if Firebase config is not injected in standalone preview
+    const localSyncChannel = typeof BroadcastChannel !== 'undefined'
+      ? new BroadcastChannel('pulsechat_realtime_fallback')
+      : null;
+
+    // -----------------------------------------------------------------------
+    // 3. DOM REFERENCES
+    // -----------------------------------------------------------------------
+    const loginView = document.getElementById('login-view');
+    const appView = document.getElementById('app-view');
+    const tabSigninBtn = document.getElementById('tab-signin-btn');
+    const tabSignupBtn = document.getElementById('tab-signup-btn');
+    const authSubmitLabel = document.getElementById('auth-submit-label');
+    const loginForm = document.getElementById('login-form');
+    const loginEmailInput = document.getElementById('login-email');
+    const loginPasswordInput = document.getElementById('login-password');
+    const authErrorBox = document.getElementById('auth-error-box');
+
+    const sidebar = document.getElementById('sidebar');
+    const membersSidebar = document.getElementById('members-sidebar');
+    const groupOnlinePill = document.getElementById('group-online-pill');
+    const statOnlineCount = document.getElementById('stat-online-count');
+    const statAwayCount = document.getElementById('stat-away-count');
+    const statBusyCount = document.getElementById('stat-busy-count');
+    const statOfflineCount = document.getElementById('stat-offline-count');
+
+    const currentUserAvatar = document.getElementById('current-user-avatar');
+    const currentUserStatusDot = document.getElementById('current-user-status-dot');
+    const currentUserEmailEl = document.getElementById('current-user-email');
+    const currentUserStatusLabel = document.getElementById('current-user-status-label');
+    const statusChoiceBtns = document.querySelectorAll('.status-choice-btn');
+
+    const chatHeaderSub = document.getElementById('chat-header-sub');
+    const headerMemberCount = document.getElementById('header-member-count');
+    const messagesContainer = document.getElementById('messages-container');
+    const messageForm = document.getElementById('message-form');
+    const messageInput = document.getElementById('message-input');
+    const imageFileInput = document.getElementById('image-file-input');
+    const attachImageBtn = document.getElementById('attach-image-btn');
+    const imagePreviewBar = document.getElementById('image-preview-bar');
+    const pendingImageThumb = document.getElementById('pending-image-thumb');
+    const pendingImageName = document.getElementById('pending-image-name');
+    const pendingImageMeta = document.getElementById('pending-image-meta');
+    const clearPendingImageBtn = document.getElementById('clear-pending-image-btn');
+    const emojiBar = document.getElementById('emoji-bar');
+
+    const imageLightbox = document.getElementById('image-lightbox');
+    const lightboxImg = document.getElementById('lightbox-img');
+    const lightboxCaption = document.getElementById('lightbox-caption');
+    const closeLightboxBtn = document.getElementById('close-lightbox-btn');
+
+    const rosterTotalBadge = document.getElementById('roster-total-badge');
+    const membersRosterList = document.getElementById('members-roster-list');
+
+    // -----------------------------------------------------------------------
+    // 4. LOAD & SYNC ACCOUNTS (PRE-MADE accounts.json + CREATED ACCOUNTS)
+    // -----------------------------------------------------------------------
+    function mergeAccountsList(baseList, extraList) {
+      const map = new Map();
+      [...(baseList || []), ...(extraList || [])].forEach(acc => {
+        if (acc && typeof acc.email === 'string' && typeof acc.password === 'string') {
+          const email = acc.email.trim().toLowerCase();
+          if (email) {
+            map.set(email, { email, password: acc.password });
+          }
+        }
+      });
+      return Array.from(map.values());
+    }
+
+    async function loadPreMadeAccounts() {
+      let merged = [];
+
+      // Load embedded `<script id="accounts.json">` definitions
+      try {
+        const raw = document.getElementById('accounts.json').textContent;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          merged = mergeAccountsList(merged, parsed);
+        }
+      } catch (err) {
+        console.error('Failed to parse embedded accounts.json:', err);
+      }
+
+      // Also attempt to load optional external `./accounts.json` when hosted
+      try {
+        const res = await fetch('./accounts.json', { cache: 'no-store' });
+        if (res.ok) {
+          const externalData = await res.json();
+          if (Array.isArray(externalData)) {
+            merged = mergeAccountsList(merged, externalData);
+          }
+        }
+      } catch (_) {
+        // Ignore if running standalone without a sibling accounts.json file
+      }
+
+      // Include any accounts created locally in this browser
+      try {
+        const localCreated = JSON.parse(localStorage.getItem('pulsechat_created_accounts') || '[]');
+        if (Array.isArray(localCreated)) {
+          merged = mergeAccountsList(merged, localCreated);
+        }
+      } catch (_) {}
+
+      allowedAccounts = merged;
+    }
+
+    async function persistCreatedAccount(email, password) {
+      const normalized = { email: email.trim().toLowerCase(), password };
+      allowedAccounts = mergeAccountsList(allowedAccounts, [normalized]);
+
+      const localCreated = JSON.parse(localStorage.getItem('pulsechat_created_accounts') || '[]');
+      const updatedLocal = mergeAccountsList(localCreated, [normalized]);
+      localStorage.setItem('pulsechat_created_accounts', JSON.stringify(updatedLocal));
+
+      if (localSyncChannel) {
+        localSyncChannel.postMessage({ type: 'account_created', payload: normalized });
+      }
+
+      if (firebaseReady && db) {
+        try {
+          const accDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'accounts', normalized.email);
+          await setDoc(accDocRef, {
+            email: normalized.email,
+            password: normalized.password,
+            createdAt: Date.now()
+          }, { merge: true });
+        } catch (err) {
+          console.warn('Could not sync created account to Firestore:', err);
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 5. HELPERS (EMAIL INITIALS, STATUS STYLES, IMAGE HANDLING, TOASTS)
+    // -----------------------------------------------------------------------
+    function getEmailInitials(email) {
+      const prefix = (email || 'us').split('@')[0].replace(/[^a-zA-Z0-9]/g, '');
+      return (prefix.slice(0, 2) || 'US').toUpperCase();
+    }
+
+    function getGradientForEmail(email) {
+      const clean = (email || '').toLowerCase();
+      const palette = [
+        'from-indigo-500 to-purple-600',
+        'from-emerald-500 to-teal-600',
+        'from-amber-500 to-orange-600',
+        'from-rose-500 to-pink-600',
+        'from-sky-500 to-blue-600',
+        'from-cyan-500 to-blue-600',
+        'from-violet-500 to-fuchsia-600'
+      ];
+      let hash = 0;
+      for (let i = 0; i < clean.length; i++) {
+        hash = clean.charCodeAt(i) + ((hash << 5) - hash);
+      }
+      return palette[Math.abs(hash) % palette.length];
+    }
+
+    const STATUS_META = {
+      online:  { label: 'Online',  dot: 'bg-emerald-500', text: 'text-emerald-400' },
+      away:    { label: 'Away',    dot: 'bg-amber-400',   text: 'text-amber-400' },
+      busy:    { label: 'Busy',    dot: 'bg-rose-500',    text: 'text-rose-400' },
+      offline: { label: 'Offline', dot: 'bg-slate-500',   text: 'text-slate-400' }
+    };
+
+    function getStatusMeta(status) {
+      return STATUS_META[(status || 'offline').toLowerCase()] || STATUS_META.offline;
+    }
+
+    function getEffectiveUserStatus(email) {
+      const clean = (email || '').toLowerCase();
+      if (currentUser && clean === currentUser.email) {
+        return currentUser.status || 'online';
+      }
+      if (liveUsersMap[clean] && liveUsersMap[clean].status) {
+        return liveUsersMap[clean].status;
+      }
+      return 'offline';
+    }
+
+    function formatTime(ts) {
+      if (!ts) return '';
+      const date = new Date(ts);
+      if (isNaN(date.getTime())) return '';
+      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str ?? '';
+      return div.innerHTML;
+    }
+
+    function isSafeImageSrc(src) {
+      if (typeof src !== 'string') return false;
+      return src.startsWith('data:image/') || src.startsWith('https://') || src.startsWith('http://');
+    }
+
+    function isPngImage(fileOrName, dataUrl = '') {
+      if (typeof fileOrName === 'object' && fileOrName !== null) {
+        const mime = (fileOrName.type || '').toLowerCase();
+        const name = (fileOrName.name || '').toLowerCase();
+        return mime === 'image/png' || name.endsWith('.png');
+      }
+      const lowerName = String(fileOrName || '').toLowerCase();
+      return lowerName.endsWith('.png') || String(dataUrl).toLowerCase().startsWith('data:image/png');
+    }
+
+    function ensurePngExtension(fileName, isPng) {
+      const cleanName = (fileName || 'shared-image').trim() || 'shared-image';
+      if (isPng && !cleanName.toLowerCase().endsWith('.png')) {
+        return `${cleanName}.png`;
+      }
+      return cleanName;
+    }
+
+    function formatFileSize(bytes) {
+      if (!bytes && bytes !== 0) return '';
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function setPendingImage(file) {
+      if (!file) return;
+      const lowerName = (file.name || '').toLowerCase();
+      const mimeType = (file.type || '').toLowerCase();
+      const isValidImage = mimeType.startsWith('image/') || lowerName.endsWith('.png');
+
+      if (!isValidImage) {
+        showToast('Please choose a valid image file (including PNG).', 'error');
+        return;
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        showToast('Image must be 1.5 MB or smaller.', 'error');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        let result = ev.target && ev.target.result;
+        if (typeof result !== 'string' || !result.startsWith('data:image/')) {
+          showToast('Could not read image file.', 'error');
+          return;
+        }
+
+        // Normalize .png files if a browser leaves the data URL MIME generic while preserving PNG bytes
+        const pngFlag = isPngImage(file, result);
+        if (pngFlag && result.startsWith('data:application/octet-stream;base64,')) {
+          result = result.replace('data:application/octet-stream;base64,', 'data:image/png;base64,');
+        }
+
+        const resolvedName = ensurePngExtension(file.name || (pngFlag ? 'image.png' : 'pasted-image'), pngFlag);
+        pendingImage = {
+          dataUrl: result,
+          name: resolvedName,
+          size: file.size,
+          isPng: pngFlag
+        };
+        pendingImageThumb.src = pendingImage.dataUrl;
+        pendingImageName.textContent = pendingImage.name;
+        pendingImageMeta.textContent = `${pngFlag ? 'PNG • ' : ''}${formatFileSize(pendingImage.size)} • Ready to send in #everyone`;
+        imagePreviewBar.classList.remove('hidden');
+        lucide.createIcons();
+      };
+      reader.onerror = () => {
+        showToast('Failed to load image preview.', 'error');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearPendingImage() {
+      pendingImage = null;
+      pendingImageThumb.src = '';
+      pendingImageName.textContent = '';
+      pendingImageMeta.textContent = '';
+      imagePreviewBar.classList.add('hidden');
+      if (imageFileInput) imageFileInput.value = '';
+    }
+
+    function openLightbox(src, caption) {
+      if (!isSafeImageSrc(src)) return;
+      lightboxImg.src = src;
+      lightboxCaption.textContent = caption || 'Shared image';
+      if (isPngImage(caption, src)) {
+        lightboxImg.classList.add('png-alpha-bg');
+      } else {
+        lightboxImg.classList.remove('png-alpha-bg');
+      }
+      imageLightbox.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeLightbox() {
+      imageLightbox.classList.add('hidden');
+      lightboxImg.src = '';
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const borderClass = type === 'error'
+        ? 'border-rose-500/50 bg-rose-950/90 text-rose-100'
+        : type === 'success'
+        ? 'border-emerald-500/50 bg-emerald-950/90 text-emerald-100'
+        : 'border-slate-700 bg-slate-900/95 text-slate-100';
+
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border ${borderClass} shadow-xl text-xs font-medium transition-all duration-300 translate-y-2 opacity-0`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
+      setTimeout(() => {
+        toast.classList.add('translate-y-2', 'opacity-0');
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    // -----------------------------------------------------------------------
+    // 6. GIANT GROUP CHAT MEMBERS, PRESENCE & MESSAGING ENGINE
+    // -----------------------------------------------------------------------
+    function getAllGroupMembers() {
+      const emailSet = new Set();
+      allowedAccounts.forEach(acc => emailSet.add(acc.email));
+      Object.keys(liveUsersMap).forEach(email => emailSet.add(email));
+      if (currentUser && currentUser.email) {
+        emailSet.add(currentUser.email);
+      }
+      return Array.from(emailSet).sort();
+    }
+
+    async function syncCurrentUserPresence(status) {
+      if (!currentUser) return;
+      currentUser.status = status;
+
+      const payload = {
+        email: currentUser.email,
+        status: status,
+        updatedAt: Date.now()
+      };
+
+      liveUsersMap[currentUser.email] = payload;
+      updateCurrentUserStatusUI();
+      renderAllViews();
+
+      if (firebaseReady && db && auth && auth.currentUser) {
+        try {
+          const userDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'presence', currentUser.email);
+          await setDoc(userDocRef, payload, { merge: true });
+        } catch (err) {
+          console.error('Presence sync error:', err);
+        }
+      } else {
+        const stored = JSON.parse(localStorage.getItem('pulsechat_fallback_presence') || '{}');
+        stored[currentUser.email] = payload;
+        localStorage.setItem('pulsechat_fallback_presence', JSON.stringify(stored));
+        if (localSyncChannel) {
+          localSyncChannel.postMessage({ type: 'presence', payload });
+        }
+      }
+    }
+
+    function startRealtimeListeners() {
+      stopRealtimeListeners();
+
+      if (firebaseReady && db && auth && auth.currentUser) {
+        // 0. Subscribe to synced accounts collection so newly created accounts work everywhere
+        const accountsCol = collection(db, 'artifacts', appId, 'public', 'data', 'accounts');
+        unsubscribeAccounts = onSnapshot(accountsCol, (snapshot) => {
+          const remoteAccounts = [];
+          snapshot.forEach(docSnap => {
+            const data = docSnap.data();
+            if (data && data.email && data.password) {
+              remoteAccounts.push({ email: data.email, password: data.password });
+            }
+          });
+          allowedAccounts = mergeAccountsList(allowedAccounts, remoteAccounts);
+          renderMembersRosterAndCounts();
+        }, (_) => {});
+
+        // 1. Subscribe to all users' display statuses in #everyone
+        const presenceCol = collection(db, 'artifacts', appId, 'public', 'data', 'presence');
+        unsubscribeUsers = onSnapshot(presenceCol, (snapshot) => {
+          const updated = {};
+          snapshot.forEach(docSnap => {
+            const data = docSnap.data();
+            if (data && data.email) {
+              updated[data.email.toLowerCase()] = data;
+            }
+          });
+          liveUsersMap = updated;
+          if (currentUser && !liveUsersMap[currentUser.email]) {
+            liveUsersMap[currentUser.email] = {
+              email: currentUser.email,
+              status: currentUser.status || 'online'
+            };
+          }
+          renderAllViews();
+        }, (err) => {
+          console.error('Presence listener error:', err);
+        });
+
+        // 2. Subscribe to #everyone giant group chat messages
+        const messagesCol = collection(db, 'artifacts', appId, 'public', 'data', 'messages');
+        unsubscribeMessages = onSnapshot(messagesCol, (snapshot) => {
+          const list = [];
+          snapshot.forEach(docSnap => {
+            const data = docSnap.data();
+            if (!data.roomId || data.roomId === GIANT_GROUP_ID) {
+              list.push({ id: docSnap.id, ...data });
+            }
+          });
+          list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+          allMessages = list;
+          renderMessages();
+        }, (err) => {
+          console.error('Messages listener error:', err);
+        });
+      } else {
+        // Multi-tab local sync when running standalone without injected Firebase config
+        const storedPresence = JSON.parse(localStorage.getItem('pulsechat_fallback_presence') || '{}');
+        liveUsersMap = storedPresence;
+        if (currentUser) {
+          liveUsersMap[currentUser.email] = {
+            email: currentUser.email,
+            status: currentUser.status || 'online',
+            updatedAt: Date.now()
+          };
+        }
+
+        const storedMsgs = JSON.parse(localStorage.getItem('pulsechat_fallback_messages') || '[]')
+          .filter(m => !m.roomId || m.roomId === GIANT_GROUP_ID);
+
+        if (storedMsgs.length === 0) {
+          storedMsgs.push({
+            id: 'welcome_msg',
+            roomId: GIANT_GROUP_ID,
+            senderEmail: 'alex.rivera@pulsechat.io',
+            text: 'Welcome to #everyone! Everyone who signs in joins this Giant Group Chat.',
+            createdAt: Date.now() - 60000
+          });
+          localStorage.setItem('pulsechat_fallback_messages', JSON.stringify(storedMsgs));
+        }
+        allMessages = storedMsgs;
+        renderAllViews();
+
+        window.addEventListener('storage', handleFallbackStorageEvent);
+      }
+    }
+
+    function handleFallbackStorageEvent(e) {
+      if (e.key === 'pulsechat_fallback_presence') {
+        liveUsersMap = JSON.parse(e.newValue || '{}');
+        renderAllViews();
+      } else if (e.key === 'pulsechat_fallback_messages') {
+        allMessages = JSON.parse(e.newValue || '[]')
+          .filter(m => !m.roomId || m.roomId === GIANT_GROUP_ID);
+        renderMessages();
+      } else if (e.key === 'pulsechat_created_accounts') {
+        loadPreMadeAccounts().then(() => renderMembersRosterAndCounts());
+      }
+    }
+
+    function stopRealtimeListeners() {
+      if (unsubscribeAccounts) { unsubscribeAccounts(); unsubscribeAccounts = null; }
+      if (unsubscribeUsers) { unsubscribeUsers(); unsubscribeUsers = null; }
+      if (unsubscribeMessages) { unsubscribeMessages(); unsubscribeMessages = null; }
+      window.removeEventListener('storage', handleFallbackStorageEvent);
+    }
+
+    if (localSyncChannel) {
+      localSyncChannel.onmessage = (event) => {
+        const { type, payload } = event.data || {};
+        if (type === 'presence') {
+          liveUsersMap = JSON.parse(localStorage.getItem('pulsechat_fallback_presence') || '{}');
+          renderAllViews();
+        } else if (type === 'message') {
+          allMessages = JSON.parse(localStorage.getItem('pulsechat_fallback_messages') || '[]')
+            .filter(m => !m.roomId || m.roomId === GIANT_GROUP_ID);
+          renderMessages();
+        } else if (type === 'account_created' && payload) {
+          allowedAccounts = mergeAccountsList(allowedAccounts, [payload]);
+          renderMembersRosterAndCounts();
+        }
+      };
+    }
+
+    async function sendMessage(text, imageObj = null) {
+      const cleanText = (text || '').trim();
+      const hasImage = imageObj && isSafeImageSrc(imageObj.dataUrl);
+      if ((!cleanText && !hasImage) || !currentUser) return;
+
+      const msgPayload = {
+        roomId: GIANT_GROUP_ID,
+        senderEmail: currentUser.email,
+        text: cleanText,
+        imageDataUrl: hasImage ? imageObj.dataUrl : null,
+        imageName: hasImage ? (imageObj.name || 'image.png') : null,
+        createdAt: Date.now()
+      };
+
+      if (firebaseReady && db && auth && auth.currentUser) {
+        try {
+          const messagesCol = collection(db, 'artifacts', appId, 'public', 'data', 'messages');
+          await addDoc(messagesCol, msgPayload);
+        } catch (err) {
+          console.error('Failed to send message:', err);
+          showToast('Could not send message. Image may be too large or connection failed.', 'error');
+        }
+      } else {
+        const localMsg = { id: 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), ...msgPayload };
+        allMessages.push(localMsg);
+        try {
+          localStorage.setItem('pulsechat_fallback_messages', JSON.stringify(allMessages));
+        } catch (err) {
+          allMessages.pop();
+          showToast('Storage quota reached. Try a smaller image.', 'error');
+          return;
+        }
+        if (localSyncChannel) {
+          localSyncChannel.postMessage({ type: 'message', payload: localMsg });
+        }
+        renderMessages();
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 7. AUTHENTICATION FLOW (SIGN IN + CREATE ACCOUNT)
+    // -----------------------------------------------------------------------
+    function setAuthMode(mode) {
+      authMode = mode === 'signup' ? 'signup' : 'signin';
+      authErrorBox.classList.add('hidden');
+
+      if (authMode === 'signup') {
+        tabSignupBtn.className = 'py-2 px-3 rounded-lg text-xs font-semibold bg-indigo-600 text-white shadow transition';
+        tabSigninBtn.className = 'py-2 px-3 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition';
+        authSubmitLabel.textContent = 'Create Account & Join #everyone';
+      } else {
+        tabSigninBtn.className = 'py-2 px-3 rounded-lg text-xs font-semibold bg-indigo-600 text-white shadow transition';
+        tabSignupBtn.className = 'py-2 px-3 rounded-lg text-xs font-semibold text-slate-400 hover:text-white transition';
+        authSubmitLabel.textContent = 'Sign In to #everyone';
+      }
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      authErrorBox.classList.add('hidden');
+
+      const email = loginEmailInput.value.trim().toLowerCase();
+      const password = loginPasswordInput.value;
+
+      if (!email || !password) {
+        authErrorBox.textContent = 'Please enter both email and password.';
+        authErrorBox.classList.remove('hidden');
+        return;
+      }
+
+      if (authMode === 'signup') {
+        if (password.length < 4) {
+          authErrorBox.textContent = 'Password must be at least 4 characters.';
+          authErrorBox.classList.remove('hidden');
+          return;
+        }
+
+        const alreadyExists = allowedAccounts.some(acc => acc.email === email);
+        if (alreadyExists) {
+          authErrorBox.textContent = 'An account with this email already exists. Switch to Sign In.';
+          authErrorBox.classList.remove('hidden');
+          return;
+        }
+
+        await persistCreatedAccount(email, password);
+
+        if (firebaseReady && auth) {
+          try {
+            let uid = null;
+            try {
+              const cred = await createUserWithEmailAndPassword(auth, email, password);
+              uid = cred.user.uid;
+            } catch (_) {
+              if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                uid = cred.user.uid;
+              } else {
+                const cred = await signInAnonymously(auth);
+                uid = cred.user.uid;
+              }
+            }
+            await completeLoginSession(uid, email);
+          } catch (err) {
+            authErrorBox.textContent = 'Could not complete account creation.';
+            authErrorBox.classList.remove('hidden');
+          }
+        } else {
+          await completeLoginSession('local_' + email, email);
+        }
+        return;
+      }
+
+      // Sign In mode: check pre-made accounts.json + created accounts
+      let matchedAccount = allowedAccounts.find(
+        acc => acc.email === email && acc.password === password
+      );
+
+      if (!matchedAccount && firebaseReady && db) {
+        try {
+          const accDoc = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'accounts', email));
+          if (accDoc.exists() && accDoc.data().password === password) {
+            matchedAccount = { email, password };
+            allowedAccounts = mergeAccountsList(allowedAccounts, [matchedAccount]);
+          }
+        } catch (_) {}
+      }
+
+      if (!matchedAccount) {
+        authErrorBox.textContent = 'Account not found or incorrect password.';
+        authErrorBox.classList.remove('hidden');
+        return;
+      }
+
+      if (firebaseReady && auth) {
+        try {
+          let uid = null;
+          try {
+            const cred = await signInWithEmailAndPassword(auth, email, password);
+            uid = cred.user.uid;
+          } catch (_) {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+              const cred = await signInWithCustomToken(auth, __initial_auth_token);
+              uid = cred.user.uid;
+            } else {
+              const cred = await signInAnonymously(auth);
+              uid = cred.user.uid;
+            }
+          }
+          await completeLoginSession(uid, email);
+        } catch (err) {
+          authErrorBox.textContent = 'Authentication service unavailable. Please try again.';
+          authErrorBox.classList.remove('hidden');
+        }
+      } else {
+        await completeLoginSession('local_' + email, email);
+      }
+    }
+
+    async function completeLoginSession(uid, email) {
+      currentUser = {
+        uid,
+        email: email.toLowerCase(),
+        status: 'online'
+      };
+      sessionStorage.setItem('pulsechat_active_session', JSON.stringify(currentUser));
+
+      loginView.classList.add('hidden');
+      appView.classList.remove('hidden');
+
+      currentUserEmailEl.textContent = currentUser.email;
+      currentUserAvatar.textContent = getEmailInitials(currentUser.email);
+      currentUserAvatar.className = `w-9 h-9 rounded-full bg-gradient-to-tr ${getGradientForEmail(currentUser.email)} flex items-center justify-center font-bold text-xs text-white`;
+
+      startRealtimeListeners();
+      await syncCurrentUserPresence('online');
+      renderAllViews();
+      messageInput.focus();
+      lucide.createIcons();
+      showToast(`Signed in to #everyone as ${currentUser.email}`, 'success');
+    }
+
+    async function handleLogout() {
+      if (currentUser) {
+        await syncCurrentUserPresence('offline');
+      }
+      stopRealtimeListeners();
+      sessionStorage.removeItem('pulsechat_active_session');
+      if (firebaseReady && auth) {
+        try { await signOut(auth); } catch (_) {}
+      }
+      currentUser = null;
+      appView.classList.add('hidden');
+      loginView.classList.remove('hidden');
+      loginPasswordInput.value = '';
+      showToast('Signed out');
+    }
+
+    // -----------------------------------------------------------------------
+    // 8. UI RENDERING (#everyone CHAT, STATUS COUNTS, MEMBERS ROSTER)
+    // -----------------------------------------------------------------------
+    function renderAllViews() {
+      updateCurrentUserStatusUI();
+      renderMembersRosterAndCounts();
+      renderMessages();
+    }
+
+    function updateCurrentUserStatusUI() {
+      if (!currentUser) return;
+      const meta = getStatusMeta(currentUser.status);
+      currentUserStatusDot.className = `w-3 h-3 rounded-full ${meta.dot} border-2 border-slate-950 absolute bottom-0 right-0`;
+      currentUserStatusLabel.textContent = meta.label;
+      currentUserStatusLabel.className = `text-[11px] font-medium ${meta.text}`;
+
+      statusChoiceBtns.forEach(btn => {
+        const isSelected = btn.dataset.status === currentUser.status;
+        btn.className = isSelected
+          ? 'status-choice-btn py-1 px-1.5 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 bg-slate-800 text-white shadow-sm transition'
+          : 'status-choice-btn py-1 px-1.5 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1 text-slate-400 hover:text-white transition';
+      });
+    }
+
+    function renderMembersRosterAndCounts() {
+      const allEmails = getAllGroupMembers();
+      const groups = { online: [], away: [], busy: [], offline: [] };
+
+      allEmails.forEach(email => {
+        const st = getEffectiveUserStatus(email);
+        if (groups[st]) groups[st].push(email);
+        else groups.offline.push(email);
+      });
+
+      const activeCount = groups.online.length + groups.away.length + groups.busy.length;
+      groupOnlinePill.textContent = `${activeCount} active`;
+      statOnlineCount.textContent = groups.online.length;
+      statAwayCount.textContent = groups.away.length;
+      statBusyCount.textContent = groups.busy.length;
+      statOfflineCount.textContent = groups.offline.length;
+
+      rosterTotalBadge.textContent = allEmails.length;
+      headerMemberCount.textContent = allEmails.length;
+      chatHeaderSub.textContent = `${allEmails.length} members • ${activeCount} active now in #everyone`;
+
+      membersRosterList.innerHTML = '';
+
+      const sectionOrder = [
+        { key: 'online', title: 'Online' },
+        { key: 'away', title: 'Away' },
+        { key: 'busy', title: 'Busy' },
+        { key: 'offline', title: 'Offline' }
+      ];
+
+      sectionOrder.forEach(sec => {
+        const list = groups[sec.key];
+        if (list.length === 0) return;
+
+        const meta = getStatusMeta(sec.key);
+        const sectionEl = document.createElement('div');
+        sectionEl.innerHTML = `
+          <div class="px-1.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 flex items-center justify-between">
+            <span>${sec.title} — ${list.length}</span>
+          </div>
+        `;
+
+        const itemsWrap = document.createElement('div');
+        itemsWrap.className = 'space-y-1';
+
+        list.forEach(email => {
+          const isSelf = currentUser && email === currentUser.email;
+          const row = document.createElement('div');
+          row.className = `w-full px-2 py-2 rounded-xl flex items-center gap-2.5 ${
+            isSelf ? 'bg-slate-800/50 border border-slate-700/60' : ''
+          }`;
+
+          row.innerHTML = `
+            <div class="relative shrink-0">
+              <div class="w-8 h-8 rounded-full bg-gradient-to-tr ${getGradientForEmail(email)} flex items-center justify-center font-bold text-[11px] text-white">
+                ${getEmailInitials(email)}
+              </div>
+              <span class="w-2.5 h-2.5 rounded-full ${meta.dot} border-2 border-slate-900 absolute bottom-0 right-0"></span>
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-medium text-slate-200 truncate">
+                ${escapeHtml(email)} ${isSelf ? '<span class="text-[10px] text-indigo-400">(you)</span>' : ''}
+              </div>
+              <div class="text-[10px] ${meta.text}">${meta.label}</div>
+            </div>
+          `;
+
+          itemsWrap.appendChild(row);
+        });
+
+        sectionEl.appendChild(itemsWrap);
+        membersRosterList.appendChild(sectionEl);
+      });
+    }
+
+    function renderMessages() {
+      if (!currentUser) return;
+
+      messagesContainer.innerHTML = '';
+
+      if (allMessages.length === 0) {
+        messagesContainer.innerHTML = `
+          <div class="h-full flex flex-col items-center justify-center text-center p-6 text-slate-500">
+            <p class="text-sm font-medium text-slate-300">No messages in #everyone yet</p>
+            <p class="text-xs mt-1">Send the first message or share an image to start the group conversation.</p>
+          </div>
+        `;
+        return;
+      }
+
+      allMessages.forEach(msg => {
+        const senderEmail = (msg.senderEmail || 'unknown@pulsechat.io').toLowerCase();
+        const isMe = senderEmail === currentUser.email;
+        const senderStatus = getEffectiveUserStatus(senderEmail);
+        const meta = getStatusMeta(senderStatus);
+        const hasImage = isSafeImageSrc(msg.imageDataUrl);
+        const isPng = hasImage && (msg.isPng || isPngImage(msg.imageName, msg.imageDataUrl));
+        const hasText = typeof msg.text === 'string' && msg.text.trim().length > 0;
+
+        const row = document.createElement('div');
+        row.className = `flex items-end gap-2.5 ${isMe ? 'justify-end' : 'justify-start'}`;
+
+        if (!isMe) {
+          row.innerHTML += `
+            <div class="relative shrink-0 mb-1">
+              <div class="w-8 h-8 rounded-full bg-gradient-to-tr ${getGradientForEmail(senderEmail)} flex items-center justify-center font-bold text-[11px] text-white">
+                ${getEmailInitials(senderEmail)}
+              </div>
+              <span class="w-2.5 h-2.5 rounded-full ${meta.dot} border-2 border-slate-950 absolute bottom-0 right-0"></span>
+            </div>
+          `;
+        }
+
+        const bubble = document.createElement('div');
+        bubble.className = `max-w-[82%] sm:max-w-[70%] rounded-2xl px-4 py-2.5 text-sm shadow-sm ${
+          isMe
+            ? 'bg-indigo-600 text-white rounded-br-sm'
+            : 'bg-slate-900 border border-slate-800 text-slate-100 rounded-bl-sm'
+        }`;
+
+        const senderHeader = !isMe
+          ? `<div class="text-[11px] font-semibold text-indigo-300 mb-1 flex items-center gap-1.5">
+               <span>${escapeHtml(senderEmail)}</span>
+             </div>`
+          : '';
+
+        const imageHtml = hasImage
+          ? `<div class="${hasText ? 'mb-2' : ''}">
+               <img src="${escapeHtml(msg.imageDataUrl)}" alt="${escapeHtml(msg.imageName || 'Shared image')}"
+                 class="shared-chat-img max-h-72 max-w-full rounded-xl object-contain cursor-pointer border border-white/10 hover:opacity-95 transition ${isPng ? 'png-alpha-bg' : 'bg-slate-950/50'}" />
+             </div>`
+          : '';
+
+        const textHtml = hasText
+          ? `<div class="whitespace-pre-wrap break-words leading-relaxed">${escapeHtml(msg.text)}</div>`
+          : '';
+
+        bubble.innerHTML = `
+          ${senderHeader}
+          ${imageHtml}
+          ${textHtml}
+          <div class="text-[10px] mt-1 ${isMe ? 'text-indigo-200 text-right' : 'text-slate-500'}">
+            ${formatTime(msg.createdAt)}
+          </div>
+        `;
+
+        if (hasImage) {
+          const imgEl = bubble.querySelector('.shared-chat-img');
+          if (imgEl) {
+            imgEl.addEventListener('click', () => {
+              openLightbox(msg.imageDataUrl, `${senderEmail} • ${msg.imageName || 'image'}`);
+            });
+          }
+        }
+
+        row.appendChild(bubble);
+        messagesContainer.appendChild(row);
+      });
+
+      messagesContainer.scrollTop = messagesContainer.scrollHeight;
+    }
+
+    // -----------------------------------------------------------------------
+    // 9. EVENT LISTENERS
+    // -----------------------------------------------------------------------
+    tabSigninBtn.addEventListener('click', () => setAuthMode('signin'));
+    tabSignupBtn.addEventListener('click', () => setAuthMode('signup'));
+    loginForm.addEventListener('submit', handleAuthSubmit);
+
+    document.getElementById('logout-btn').addEventListener('click', handleLogout);
+
+    statusChoiceBtns.forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const nextStatus = btn.dataset.status;
+        if (nextStatus && currentUser) {
+          await syncCurrentUserPresence(nextStatus);
+        }
+      });
+    });
+
+    messageForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const textVal = messageInput.value;
+      const imgVal = pendingImage;
+      if (!textVal.trim() && !imgVal) return;
+
+      messageInput.value = '';
+      clearPendingImage();
+      emojiBar.classList.add('hidden');
+      await sendMessage(textVal, imgVal);
+    });
+
+    attachImageBtn.addEventListener('click', () => {
+      imageFileInput.click();
+    });
+
+    imageFileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) {
+        setPendingImage(file);
+      }
+    });
+
+    clearPendingImageBtn.addEventListener('click', clearPendingImage);
+
+    // Support pasting images directly into the message box or window
+    function extractImageFileFromClipboard(clipboardData) {
+      if (!clipboardData) return null;
+      const items = clipboardData.items;
+      if (items) {
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          const itemType = (item.type || '').toLowerCase();
+          if (itemType === 'image/png' || itemType.startsWith('image/')) {
+            const file = item.getAsFile();
+            if (file) {
+              if (itemType === 'image/png' && (!file.name || !file.name.toLowerCase().endsWith('.png'))) {
+                return new File([file], 'pasted-image.png', { type: 'image/png' });
+              }
+              return file;
+            }
+          }
+        }
+      }
+      const files = clipboardData.files;
+      if (files && files.length > 0) {
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i];
+          if ((f.type && f.type.startsWith('image/')) || (f.name && f.name.toLowerCase().endsWith('.png'))) {
+            return f;
+          }
+        }
+      }
+      return null;
+    }
+
+    messageInput.addEventListener('paste', (e) => {
+      const file = extractImageFileFromClipboard(e.clipboardData);
+      if (file) {
+        setPendingImage(file);
+      }
+    });
+
+    window.addEventListener('paste', (e) => {
+      if (appView.classList.contains('hidden')) return;
+      if (document.activeElement === messageInput) return;
+      const file = extractImageFileFromClipboard(e.clipboardData);
+      if (file) {
+        setPendingImage(file);
+      }
+    });
+
+    // Support dragging and dropping image files onto the #everyone chat area
+    function extractDroppedImageFile(dataTransfer) {
+      if (!dataTransfer) return null;
+      const files = dataTransfer.files;
+      if (files && files.length > 0) {
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i];
+          if ((f.type && f.type.startsWith('image/')) || (f.name && f.name.toLowerCase().endsWith('.png'))) {
+            return f;
+          }
+        }
+        return files[0];
+      }
+      return null;
+    }
+
+    messagesContainer.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      messagesContainer.classList.add('bg-indigo-950/20', 'ring-2', 'ring-inset', 'ring-indigo-500/40');
+    });
+
+    messagesContainer.addEventListener('dragleave', () => {
+      messagesContainer.classList.remove('bg-indigo-950/20', 'ring-2', 'ring-inset', 'ring-indigo-500/40');
+    });
+
+    messagesContainer.addEventListener('drop', (e) => {
+      e.preventDefault();
+      messagesContainer.classList.remove('bg-indigo-950/20', 'ring-2', 'ring-inset', 'ring-indigo-500/40');
+      const file = extractDroppedImageFile(e.dataTransfer);
+      if (file) {
+        setPendingImage(file);
+      }
+    });
+
+    closeLightboxBtn.addEventListener('click', closeLightbox);
+    imageLightbox.addEventListener('click', (e) => {
+      if (e.target === imageLightbox) closeLightbox();
+    });
+
+    document.getElementById('toggle-emoji-btn').addEventListener('click', () => {
+      emojiBar.classList.toggle('hidden');
+    });
+
+    document.querySelectorAll('.emoji-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        messageInput.value += btn.textContent;
+        messageInput.focus();
+      });
+    });
+
+    document.getElementById('mobile-sidebar-btn').addEventListener('click', () => {
+      sidebar.classList.toggle('hidden');
+      sidebar.classList.toggle('flex');
+      sidebar.classList.toggle('fixed');
+      sidebar.classList.toggle('left-0');
+      sidebar.classList.toggle('top-0');
+      sidebar.classList.toggle('z-40');
+    });
+
+    document.getElementById('toggle-roster-btn').addEventListener('click', () => {
+      membersSidebar.classList.toggle('hidden');
+      membersSidebar.classList.toggle('flex');
+      membersSidebar.classList.toggle('fixed');
+      membersSidebar.classList.toggle('right-0');
+      membersSidebar.classList.toggle('top-0');
+      membersSidebar.classList.toggle('z-40');
+    });
+
+    window.addEventListener('beforeunload', () => {
+      if (currentUser) {
+        syncCurrentUserPresence('offline');
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if (window.innerWidth >= 768) {
+        sidebar.classList.remove('fixed', 'left-0', 'top-0', 'z-40', 'hidden');
+        sidebar.classList.add('flex');
+      }
+      if (window.innerWidth >= 1024) {
+        membersSidebar.classList.remove('fixed', 'right-0', 'top-0', 'z-40', 'hidden');
+        membersSidebar.classList.add('flex');
+      }
+    });
+
+    // -----------------------------------------------------------------------
+    // 10. INITIALIZATION
+    // -----------------------------------------------------------------------
+    (async function init() {
+      await loadPreMadeAccounts();
+
+      // Restore active session only if the account is still valid in accounts.json
+      const savedSession = sessionStorage.getItem('pulsechat_active_session');
+      if (savedSession) {
+        try {
+          const parsed = JSON.parse(savedSession);
+          const stillExists = parsed && allowedAccounts.some(a => a.email === parsed.email);
+          if (stillExists) {
+            if (firebaseReady && auth) {
+              try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                  await signInWithCustomToken(auth, __initial_auth_token);
+                } else if (!auth.currentUser) {
+                  await signInAnonymously(auth);
+                }
+              } catch (_) {}
+            }
+            await completeLoginSession(parsed.uid, parsed.email);
+          } else {
+            sessionStorage.removeItem('pulsechat_active_session');
+          }
+        } catch (_) {
+          sessionStorage.removeItem('pulsechat_active_session');
+        }
+      }
+
+      lucide.createIcons();
+    })();
+  </script>
+</body>
+</html>
