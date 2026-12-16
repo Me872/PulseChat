@@ -55,37 +55,6 @@
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans antialiased selection:bg-indigo-500 selection:text-white overflow-hidden h-screen w-screen">
 
-  <!-- ===================================================================== -->
-  <!-- SEPARATE PRE-MADE ACCOUNTS FILE: accounts.json                        -->
-  <!-- Only accounts listed here (or in a sibling `./accounts.json` file)    -->
-  <!-- are allowed to sign in with their exact matching password.            -->
-  <!-- No display names — email and password only.                           -->
-  <!-- ===================================================================== -->
-  <script id="accounts.json" type="application/json">
-[
-  {
-    "email": "alex.rivera@pulsechat.io",
-    "password": "Password123!"
-  },
-  {
-    "email": "maya.lin@pulsechat.io",
-    "password": "Password123!"
-  },
-  {
-    "email": "samir@pulsechat.io",
-    "password": "Password123!"
-  },
-  {
-    "email": "chloe.b@pulsechat.io",
-    "password": "Password123!"
-  },
-  {
-    "email": "liam@pulsechat.io",
-    "password": "Password123!"
-  }
-]
-  </script>
-
   <!-- Toast Notification Container -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
@@ -161,7 +130,7 @@
 
       <div class="mt-6 pt-4 border-t border-slate-800/80 text-center">
         <p id="auth-footer-note" class="text-[11px] text-slate-500">
-          Supports pre-made <code class="text-slate-400 font-mono">accounts.json</code> accounts and newly created email accounts.
+          Sign in with an existing email account or create a new one using only your email and password.
         </p>
       </div>
     </div>
@@ -423,66 +392,62 @@
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     // -----------------------------------------------------------------------
-    // 1. FIREBASE INITIALIZATION
+    // 1. FIREBASE & LOCAL SYNC INITIALIZATION
     // -----------------------------------------------------------------------
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'pulsechat-global-room';
-    let firebaseConfig = null;
-    try {
-      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-        firebaseConfig = JSON.parse(__firebase_config);
-      }
-    } catch (e) {
-      console.warn('Invalid __firebase_config:', e);
-    }
+    const GIANT_GROUP_ID = 'everyone';
+    const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
+    const appId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'pulsechat-everyone';
 
     let app = null;
     let auth = null;
     let db = null;
     let firebaseReady = false;
 
-    if (firebaseConfig && firebaseConfig.apiKey) {
-      try {
-        app = initializeApp(firebaseConfig);
-        auth = getAuth(app);
-        db = getFirestore(app);
-        firebaseReady = true;
-      } catch (err) {
-        console.error('Firebase init failed:', err);
+    try {
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        const parsedConfig = typeof __firebase_config === 'string'
+          ? JSON.parse(__firebase_config)
+          : __firebase_config;
+        if (parsedConfig && parsedConfig.apiKey) {
+          app = initializeApp(parsedConfig);
+          auth = getAuth(app);
+          db = getFirestore(app);
+          firebaseReady = true;
+        }
       }
+    } catch (err) {
+      console.warn('Firebase initialization skipped, using local sync:', err);
+      firebaseReady = false;
     }
 
-    // -----------------------------------------------------------------------
-    // 2. APPLICATION STATE
-    // -----------------------------------------------------------------------
-    const GIANT_GROUP_ID = 'everyone';
-    const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024; // 1.5 MB limit for inline/Firestore sync
-    let authMode = 'signin';    // 'signin' | 'signup'
-    let allowedAccounts = []; // Loaded from accounts.json + synced/created accounts
-    let currentUser = null;   // { uid, email, status }
-    let liveUsersMap = {};    // email -> { email, status, updatedAt }
-    let allMessages = [];     // Real-time messages in #everyone
-    let pendingImage = null;    // { dataUrl, name, size }
-    let unsubscribeMessages = null;
-    let unsubscribeUsers = null;
-    let unsubscribeAccounts = null;
-
-    // Cross-tab fallback channel if Firebase config is not injected in standalone preview
     const localSyncChannel = typeof BroadcastChannel !== 'undefined'
-      ? new BroadcastChannel('pulsechat_realtime_fallback')
+      ? new BroadcastChannel('pulsechat_everyone_sync')
       : null;
 
     // -----------------------------------------------------------------------
-    // 3. DOM REFERENCES
+    // 2. APPLICATION STATE & DOM REFERENCES
     // -----------------------------------------------------------------------
+    let allowedAccounts = [];
+    let authMode = 'signin';
+    let currentUser = null;
+    let liveUsersMap = {};
+    let lastKnownStatuses = {};
+    let allMessages = [];
+    let pendingImage = null;
+
+    let unsubscribeAccounts = null;
+    let unsubscribeUsers = null;
+    let unsubscribeMessages = null;
+
     const loginView = document.getElementById('login-view');
     const appView = document.getElementById('app-view');
     const tabSigninBtn = document.getElementById('tab-signin-btn');
     const tabSignupBtn = document.getElementById('tab-signup-btn');
-    const authSubmitLabel = document.getElementById('auth-submit-label');
     const loginForm = document.getElementById('login-form');
     const loginEmailInput = document.getElementById('login-email');
     const loginPasswordInput = document.getElementById('login-password');
     const authErrorBox = document.getElementById('auth-error-box');
+    const authSubmitLabel = document.getElementById('auth-submit-label');
 
     const sidebar = document.getElementById('sidebar');
     const membersSidebar = document.getElementById('members-sidebar');
@@ -512,16 +477,18 @@
     const clearPendingImageBtn = document.getElementById('clear-pending-image-btn');
     const emojiBar = document.getElementById('emoji-bar');
 
+    const rosterTotalBadge = document.getElementById('roster-total-badge');
+    const membersRosterList = document.getElementById('members-roster-list');
+
     const imageLightbox = document.getElementById('image-lightbox');
     const lightboxImg = document.getElementById('lightbox-img');
     const lightboxCaption = document.getElementById('lightbox-caption');
     const closeLightboxBtn = document.getElementById('close-lightbox-btn');
 
-    const rosterTotalBadge = document.getElementById('roster-total-badge');
-    const membersRosterList = document.getElementById('members-roster-list');
-
     // -----------------------------------------------------------------------
-    // 4. LOAD & SYNC ACCOUNTS (PRE-MADE accounts.json + CREATED ACCOUNTS)
+    // 3. ACCOUNTS & CROSS-TAB / REALTIME SYNC
+    // -----------------------------------------------------------------------
+    // 4. LOAD & SYNC ACCOUNTS (CREATED ACCOUNTS ONLY — NO JSON)
     // -----------------------------------------------------------------------
     function mergeAccountsList(baseList, extraList) {
       const map = new Map();
@@ -539,31 +506,7 @@
     async function loadPreMadeAccounts() {
       let merged = [];
 
-      // Load embedded `<script id="accounts.json">` definitions
-      try {
-        const raw = document.getElementById('accounts.json').textContent;
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          merged = mergeAccountsList(merged, parsed);
-        }
-      } catch (err) {
-        console.error('Failed to parse embedded accounts.json:', err);
-      }
-
-      // Also attempt to load optional external `./accounts.json` when hosted
-      try {
-        const res = await fetch('./accounts.json', { cache: 'no-store' });
-        if (res.ok) {
-          const externalData = await res.json();
-          if (Array.isArray(externalData)) {
-            merged = mergeAccountsList(merged, externalData);
-          }
-        }
-      } catch (_) {
-        // Ignore if running standalone without a sibling accounts.json file
-      }
-
-      // Include any accounts created locally in this browser
+      // Load any accounts created in this browser
       try {
         const localCreated = JSON.parse(localStorage.getItem('pulsechat_created_accounts') || '[]');
         if (Array.isArray(localCreated)) {
@@ -734,29 +677,25 @@
         lucide.createIcons();
       };
       reader.onerror = () => {
-        showToast('Failed to load image preview.', 'error');
+        showToast('Failed to load image file.', 'error');
       };
       reader.readAsDataURL(file);
     }
 
     function clearPendingImage() {
       pendingImage = null;
+      imageFileInput.value = '';
       pendingImageThumb.src = '';
       pendingImageName.textContent = '';
       pendingImageMeta.textContent = '';
       imagePreviewBar.classList.add('hidden');
-      if (imageFileInput) imageFileInput.value = '';
     }
 
-    function openLightbox(src, caption) {
+    function openLightbox(src, caption = 'Shared image') {
       if (!isSafeImageSrc(src)) return;
       lightboxImg.src = src;
-      lightboxCaption.textContent = caption || 'Shared image';
-      if (isPngImage(caption, src)) {
-        lightboxImg.classList.add('png-alpha-bg');
-      } else {
-        lightboxImg.classList.remove('png-alpha-bg');
-      }
+      lightboxImg.classList.toggle('png-alpha-bg', isPngImage(caption, src));
+      lightboxCaption.textContent = caption;
       imageLightbox.classList.remove('hidden');
       lucide.createIcons();
     }
@@ -764,54 +703,65 @@
     function closeLightbox() {
       imageLightbox.classList.add('hidden');
       lightboxImg.src = '';
+      lightboxCaption.textContent = '';
     }
 
     function showToast(message, type = 'info') {
       const container = document.getElementById('toast-container');
+      if (!container) return;
       const toast = document.createElement('div');
-      const borderClass = type === 'error'
-        ? 'border-rose-500/50 bg-rose-950/90 text-rose-100'
-        : type === 'success'
-        ? 'border-emerald-500/50 bg-emerald-950/90 text-emerald-100'
-        : 'border-slate-700 bg-slate-900/95 text-slate-100';
-
-      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border ${borderClass} shadow-xl text-xs font-medium transition-all duration-300 translate-y-2 opacity-0`;
+      const styleMap = {
+        success: 'bg-emerald-950/95 border-emerald-700/70 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-700/70 text-rose-200',
+        info: 'bg-slate-900/95 border-slate-700/70 text-slate-200'
+      };
+      toast.className = `px-4 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur-md transition ${styleMap[type] || styleMap.info}`;
       toast.textContent = message;
       container.appendChild(toast);
-
-      requestAnimationFrame(() => toast.classList.remove('translate-y-2', 'opacity-0'));
       setTimeout(() => {
-        toast.classList.add('translate-y-2', 'opacity-0');
-        setTimeout(() => toast.remove(), 300);
+        toast.remove();
       }, 3000);
     }
 
-    // -----------------------------------------------------------------------
-    // 6. GIANT GROUP CHAT MEMBERS, PRESENCE & MESSAGING ENGINE
-    // -----------------------------------------------------------------------
     function getAllGroupMembers() {
       const emailSet = new Set();
-      allowedAccounts.forEach(acc => emailSet.add(acc.email));
-      Object.keys(liveUsersMap).forEach(email => emailSet.add(email));
+      allowedAccounts.forEach(acc => {
+        if (acc && acc.email) emailSet.add(acc.email.toLowerCase());
+      });
+      Object.keys(liveUsersMap || {}).forEach(email => {
+        if (email) emailSet.add(email.toLowerCase());
+      });
       if (currentUser && currentUser.email) {
-        emailSet.add(currentUser.email);
+        emailSet.add(currentUser.email.toLowerCase());
       }
-      return Array.from(emailSet).sort();
+      return Array.from(emailSet).sort((a, b) => a.localeCompare(b));
     }
 
-    async function syncCurrentUserPresence(status) {
+    // -----------------------------------------------------------------------
+    // 6. PRESENCE & REALTIME SYNC (#everyone GIANT GROUP CHAT)
+    // -----------------------------------------------------------------------
+    async function syncCurrentUserPresence(status, options = {}) {
       if (!currentUser) return;
-      currentUser.status = status;
+      const normalizedStatus = STATUS_META[status] ? status : 'online';
+      const previousStatus = currentUser.status || 'online';
+      currentUser.status = normalizedStatus;
 
       const payload = {
         email: currentUser.email,
-        status: status,
+        status: normalizedStatus,
         updatedAt: Date.now()
       };
 
       liveUsersMap[currentUser.email] = payload;
+      lastKnownStatuses[currentUser.email] = normalizedStatus;
       updateCurrentUserStatusUI();
       renderAllViews();
+
+      if (options.announce && previousStatus !== normalizedStatus) {
+        await sendSystemStatusNotice(
+          `${currentUser.email} is now ${getStatusMeta(normalizedStatus).label}`
+        );
+      }
 
       if (firebaseReady && db && auth && auth.currentUser) {
         try {
@@ -823,11 +773,85 @@
       } else {
         const stored = JSON.parse(localStorage.getItem('pulsechat_fallback_presence') || '{}');
         stored[currentUser.email] = payload;
-        localStorage.setItem('pulsechat_fallback_presence', JSON.stringify(stored));
+        try {
+          localStorage.setItem('pulsechat_fallback_presence', JSON.stringify(stored));
+        } catch (_) {}
         if (localSyncChannel) {
           localSyncChannel.postMessage({ type: 'presence', payload });
         }
       }
+    }
+
+    async function sendSystemStatusNotice(noticeText) {
+      if (!noticeText || !currentUser) return;
+      const noticePayload = {
+        roomId: GIANT_GROUP_ID,
+        kind: 'status_notice',
+        senderEmail: currentUser.email,
+        text: noticeText,
+        imageDataUrl: null,
+        imageName: null,
+        createdAt: Date.now()
+      };
+
+      if (firebaseReady && db && auth && auth.currentUser) {
+        try {
+          const messagesCol = collection(db, 'artifacts', appId, 'public', 'data', 'messages');
+          await addDoc(messagesCol, noticePayload);
+        } catch (err) {
+          console.warn('Could not write status notice to Firestore:', err);
+        }
+      } else {
+        const storedMsgs = JSON.parse(localStorage.getItem('pulsechat_fallback_messages') || '[]')
+          .filter(m => !m.roomId || m.roomId === GIANT_GROUP_ID);
+        const localNotice = {
+          id: 'status_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          ...noticePayload
+        };
+        storedMsgs.push(localNotice);
+        try {
+          localStorage.setItem('pulsechat_fallback_messages', JSON.stringify(storedMsgs));
+        } catch (_) {}
+        allMessages = storedMsgs;
+        if (localSyncChannel) {
+          localSyncChannel.postMessage({ type: 'message', payload: localNotice });
+        }
+        renderMessages();
+      }
+    }
+
+    function applyRemotePresenceMap(updatedMap) {
+      const nextMap = {};
+      Object.entries(updatedMap || {}).forEach(([rawEmail, entry]) => {
+        const email = (rawEmail || '').toLowerCase();
+        if (!email || !entry) return;
+        const status = STATUS_META[(entry.status || '').toLowerCase()]
+          ? entry.status.toLowerCase()
+          : 'offline';
+        nextMap[email] = {
+          email,
+          status,
+          updatedAt: entry.updatedAt || Date.now()
+        };
+      });
+
+      if (currentUser && currentUser.email) {
+        if (nextMap[currentUser.email]) {
+          currentUser.status = nextMap[currentUser.email].status;
+        } else {
+          nextMap[currentUser.email] = {
+            email: currentUser.email,
+            status: currentUser.status || 'online',
+            updatedAt: Date.now()
+          };
+        }
+      }
+
+      liveUsersMap = nextMap;
+      Object.keys(liveUsersMap).forEach(email => {
+        lastKnownStatuses[email] = liveUsersMap[email].status;
+      });
+      renderAllViews();
     }
 
     function startRealtimeListeners() {
@@ -858,14 +882,7 @@
               updated[data.email.toLowerCase()] = data;
             }
           });
-          liveUsersMap = updated;
-          if (currentUser && !liveUsersMap[currentUser.email]) {
-            liveUsersMap[currentUser.email] = {
-              email: currentUser.email,
-              status: currentUser.status || 'online'
-            };
-          }
-          renderAllViews();
+          applyRemotePresenceMap(updated);
         }, (err) => {
           console.error('Presence listener error:', err);
         });
@@ -889,14 +906,7 @@
       } else {
         // Multi-tab local sync when running standalone without injected Firebase config
         const storedPresence = JSON.parse(localStorage.getItem('pulsechat_fallback_presence') || '{}');
-        liveUsersMap = storedPresence;
-        if (currentUser) {
-          liveUsersMap[currentUser.email] = {
-            email: currentUser.email,
-            status: currentUser.status || 'online',
-            updatedAt: Date.now()
-          };
-        }
+        applyRemotePresenceMap(storedPresence);
 
         const storedMsgs = JSON.parse(localStorage.getItem('pulsechat_fallback_messages') || '[]')
           .filter(m => !m.roomId || m.roomId === GIANT_GROUP_ID);
@@ -920,8 +930,7 @@
 
     function handleFallbackStorageEvent(e) {
       if (e.key === 'pulsechat_fallback_presence') {
-        liveUsersMap = JSON.parse(e.newValue || '{}');
-        renderAllViews();
+        applyRemotePresenceMap(JSON.parse(e.newValue || '{}'));
       } else if (e.key === 'pulsechat_fallback_messages') {
         allMessages = JSON.parse(e.newValue || '[]')
           .filter(m => !m.roomId || m.roomId === GIANT_GROUP_ID);
@@ -942,8 +951,7 @@
       localSyncChannel.onmessage = (event) => {
         const { type, payload } = event.data || {};
         if (type === 'presence') {
-          liveUsersMap = JSON.parse(localStorage.getItem('pulsechat_fallback_presence') || '{}');
-          renderAllViews();
+          applyRemotePresenceMap(JSON.parse(localStorage.getItem('pulsechat_fallback_presence') || '{}'));
         } else if (type === 'message') {
           allMessages = JSON.parse(localStorage.getItem('pulsechat_fallback_messages') || '[]')
             .filter(m => !m.roomId || m.roomId === GIANT_GROUP_ID);
@@ -1129,16 +1137,16 @@
       currentUserAvatar.className = `w-9 h-9 rounded-full bg-gradient-to-tr ${getGradientForEmail(currentUser.email)} flex items-center justify-center font-bold text-xs text-white`;
 
       startRealtimeListeners();
-      await syncCurrentUserPresence('online');
+      await syncCurrentUserPresence('online', { announce: true });
       renderAllViews();
       messageInput.focus();
       lucide.createIcons();
-      showToast(`Signed in to #everyone as ${currentUser.email}`, 'success');
+      showToast(`Signed in to #everyone as ${currentUser.email} (Online)`, 'success');
     }
 
     async function handleLogout() {
       if (currentUser) {
-        await syncCurrentUserPresence('offline');
+        await syncCurrentUserPresence('offline', { announce: true });
       }
       stopRealtimeListeners();
       sessionStorage.removeItem('pulsechat_active_session');
@@ -1149,7 +1157,13 @@
       appView.classList.add('hidden');
       loginView.classList.remove('hidden');
       loginPasswordInput.value = '';
-      showToast('Signed out');
+      showToast('Signed out and set status to Offline');
+    }
+
+    function getNextCycleStatus(currentStatus) {
+      const order = ['online', 'away', 'busy', 'offline'];
+      const idx = order.indexOf((currentStatus || 'online').toLowerCase());
+      return order[(idx + 1) % order.length];
     }
 
     // -----------------------------------------------------------------------
@@ -1224,9 +1238,19 @@
         list.forEach(email => {
           const isSelf = currentUser && email === currentUser.email;
           const row = document.createElement('div');
-          row.className = `w-full px-2 py-2 rounded-xl flex items-center gap-2.5 ${
-            isSelf ? 'bg-slate-800/50 border border-slate-700/60' : ''
+          row.className = `w-full px-2 py-2 rounded-xl flex items-center gap-2.5 transition ${
+            isSelf
+              ? 'bg-slate-800/70 border border-indigo-500/40 cursor-pointer hover:bg-slate-800'
+              : ''
           }`;
+          if (isSelf) {
+            row.title = 'Click to cycle your live status (Online → Away → Busy → Offline)';
+            row.addEventListener('click', async () => {
+              const nextSt = getNextCycleStatus(currentUser.status);
+              await syncCurrentUserPresence(nextSt, { announce: true });
+              showToast(`Status updated to ${getStatusMeta(nextSt).label}`);
+            });
+          }
 
           row.innerHTML = `
             <div class="relative shrink-0">
@@ -1237,7 +1261,7 @@
             </div>
             <div class="min-w-0 flex-1">
               <div class="text-xs font-medium text-slate-200 truncate">
-                ${escapeHtml(email)} ${isSelf ? '<span class="text-[10px] text-indigo-400">(you)</span>' : ''}
+                ${escapeHtml(email)} ${isSelf ? '<span class="text-[10px] text-indigo-400">(you • click to switch)</span>' : ''}
               </div>
               <div class="text-[10px] ${meta.text}">${meta.label}</div>
             </div>
@@ -1267,6 +1291,18 @@
       }
 
       allMessages.forEach(msg => {
+        if (msg.kind === 'status_notice') {
+          const noticeEl = document.createElement('div');
+          noticeEl.className = 'flex items-center justify-center my-1';
+          noticeEl.innerHTML = `
+            <span class="text-[11px] text-slate-400 bg-slate-900/80 border border-slate-800/90 px-3 py-1 rounded-full">
+              ${escapeHtml(msg.text)} • <span class="text-slate-500">${formatTime(msg.createdAt)}</span>
+            </span>
+          `;
+          messagesContainer.appendChild(noticeEl);
+          return;
+        }
+
         const senderEmail = (msg.senderEmail || 'unknown@pulsechat.io').toLowerCase();
         const isMe = senderEmail === currentUser.email;
         const senderStatus = getEffectiveUserStatus(senderEmail);
@@ -1351,7 +1387,8 @@
       btn.addEventListener('click', async () => {
         const nextStatus = btn.dataset.status;
         if (nextStatus && currentUser) {
-          await syncCurrentUserPresence(nextStatus);
+          await syncCurrentUserPresence(nextStatus, { announce: true });
+          showToast(`Display status set to ${getStatusMeta(nextStatus).label}`);
         }
       });
     });
@@ -1498,7 +1535,27 @@
 
     window.addEventListener('beforeunload', () => {
       if (currentUser) {
-        syncCurrentUserPresence('offline');
+        const offlinePayload = {
+          email: currentUser.email,
+          status: 'offline',
+          updatedAt: Date.now()
+        };
+        liveUsersMap[currentUser.email] = offlinePayload;
+        const stored = JSON.parse(localStorage.getItem('pulsechat_fallback_presence') || '{}');
+        stored[currentUser.email] = offlinePayload;
+        try {
+          localStorage.setItem('pulsechat_fallback_presence', JSON.stringify(stored));
+        } catch (_) {}
+        if (localSyncChannel) {
+          localSyncChannel.postMessage({ type: 'presence', payload: offlinePayload });
+        }
+        if (firebaseReady && db && currentUser.email) {
+          setDoc(
+            doc(db, 'artifacts', appId, 'public', 'data', 'presence', currentUser.email),
+            offlinePayload,
+            { merge: true }
+          ).catch(() => {});
+        }
       }
     });
 
@@ -1519,7 +1576,7 @@
     (async function init() {
       await loadPreMadeAccounts();
 
-      // Restore active session only if the account is still valid in accounts.json
+      // Restore active session only if the account exists in registered accounts
       const savedSession = sessionStorage.getItem('pulsechat_active_session');
       if (savedSession) {
         try {
