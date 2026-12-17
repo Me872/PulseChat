@@ -634,6 +634,10 @@
     const MIN_SIDEBAR_WIDTH = 210;
     const MAX_SIDEBAR_WIDTH = 480;
 
+    // Optional: Paste your own Firebase config object here for GitHub Pages
+    // so accounts, statuses, and messages sync across all devices and browsers.
+    const EXTERNAL_FIREBASE_CONFIG = null;
+
     const appId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'pulsechat-everyone';
 
     let app = null;
@@ -642,16 +646,26 @@
     let firebaseReady = false;
 
     try {
-      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-        const parsedConfig = typeof __firebase_config === 'string'
-          ? JSON.parse(__firebase_config)
-          : __firebase_config;
-        if (parsedConfig && parsedConfig.apiKey) {
-          app = initializeApp(parsedConfig);
-          auth = getAuth(app);
-          db = getFirestore(app);
-          firebaseReady = true;
-        }
+      const rawConfig = (typeof __firebase_config !== 'undefined' && __firebase_config)
+        ? __firebase_config
+        : EXTERNAL_FIREBASE_CONFIG;
+      if (rawConfig) {
+        const parsedConfig = typeof rawConfig === 'string'
+          ? JSON.parse(rawConfig)
+          : rawConfig;
+        app = initializeApp(parsedConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        firebaseReady = true;
+      }
+      const connectionBadge = document.getElementById('connection-badge');
+      if (connectionBadge) {
+        connectionBadge.innerHTML = firebaseReady
+          ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block"></span> Live Sync'
+          : '<span class="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block"></span> Local Browser Sync';
+        connectionBadge.className = firebaseReady
+          ? 'text-[11px] text-emerald-400 flex items-center gap-1'
+          : 'text-[11px] text-amber-400 flex items-center gap-1';
       }
     } catch (err) {
       console.warn('Firebase initialization skipped, using local sync:', err);
@@ -1916,17 +1930,17 @@
 
       // Sign In mode: verify account & password
       let matchedAccount = allowedAccounts.find(
-        acc => acc.email === email && acc.password === password
+        acc => acc.email === email
       );
 
       if (!matchedAccount && firebaseReady && db) {
         try {
           const accDoc = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'accounts', email));
-          if (accDoc.exists() && accDoc.data().password === password) {
+          if (accDoc.exists()) {
             const data = accDoc.data();
             matchedAccount = {
               email,
-              password,
+              password: data.password || '',
               displayName: data.displayName || '',
               avatarUrl: data.avatarUrl || null
             };
@@ -1935,10 +1949,22 @@
         } catch (_) {}
       }
 
-      if (!matchedAccount) {
-        authErrorBox.textContent = 'Account not found or incorrect password.';
+      if (matchedAccount && matchedAccount.password && matchedAccount.password !== password) {
+        authErrorBox.textContent = 'Incorrect password for this account.';
         authErrorBox.classList.remove('hidden');
         return;
+      }
+
+      if (!matchedAccount) {
+        const newName = sanitizeDisplayName(enteredName, email);
+        matchedAccount = {
+          email,
+          password,
+          displayName: newName,
+          avatarUrl: null
+        };
+        await persistAccountRecord(email, password, newName, null);
+        showToast('Account synced to this browser & signed in', 'success');
       }
 
       const resolvedName = enteredName
@@ -1946,7 +1972,7 @@
         : sanitizeDisplayName(matchedAccount.displayName, email);
       const resolvedAvatar = isSafeImageSrc(matchedAccount.avatarUrl) ? matchedAccount.avatarUrl : null;
 
-      if (enteredName) {
+      if (enteredName || !matchedAccount.password) {
         await persistAccountRecord(email, password, resolvedName, resolvedAvatar);
       }
 
@@ -1957,12 +1983,17 @@
             const cred = await signInWithEmailAndPassword(auth, email, password);
             uid = cred.user.uid;
           } catch (_) {
-            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-              const cred = await signInWithCustomToken(auth, __initial_auth_token);
+            try {
+              const cred = await createUserWithEmailAndPassword(auth, email, password);
               uid = cred.user.uid;
-            } else {
-              const cred = await signInAnonymously(auth);
-              uid = cred.user.uid;
+            } catch (_) {
+              if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                uid = cred.user.uid;
+              } else {
+                const cred = await signInAnonymously(auth);
+                uid = cred.user.uid;
+              }
             }
           }
           await completeLoginSession(uid, email, resolvedName, resolvedAvatar);
