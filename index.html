@@ -1,4 +1,7 @@
-<!-- ... existing code ... -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PulseChat — #everyone</title>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -65,7 +68,7 @@
           </div>
           <div>
             <h1 class="text-xl font-bold tracking-tight text-white">PulseChat</h1>
-            <p class="text-xs text-slate-400">One group chat room: <span class="text-indigo-400 font-medium">#everyone</span></p>
+            <p class="text-xs text-slate-400">Single shared room: <span class="text-indigo-400 font-medium">#everyone</span></p>
           </div>
         </div>
         <span class="px-2.5 py-1 text-[11px] font-medium rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
@@ -75,10 +78,10 @@
 
       <!-- Auth Mode Tabs -->
       <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800">
-        <button id="tab-signin" type="button" class="py-2 text-xs sm:text-sm font-semibold rounded-lg bg-indigo-600 text-white transition">
+        <button id="tab-signin" type="button" class="py-2 text-xs sm:text-sm font-semibold rounded-lg bg-indigo-600 text-white transition cursor-pointer">
           Sign In
         </button>
-        <button id="tab-signup" type="button" class="py-2 text-xs sm:text-sm font-semibold rounded-lg text-slate-400 hover:text-white transition">
+        <button id="tab-signup" type="button" class="py-2 text-xs sm:text-sm font-semibold rounded-lg text-slate-400 hover:text-white transition cursor-pointer">
           Create Account
         </button>
       </div>
@@ -134,7 +137,7 @@
               1 active
             </span>
           </div>
-          <p id="chat-header-sub" class="text-xs text-slate-400 truncate">Everyone joins here automatically</p>
+          <p id="chat-header-sub" class="text-xs text-slate-400 truncate">Single group chat — #everyone</p>
         </div>
       </div>
 
@@ -308,6 +311,7 @@
   </div>
 
   <script type="module">
+    // Storage keys for accounts, active session, messages, presence, and sound preferences
     const STORAGE_ACCOUNTS_KEY = 'pulsechat_accounts_v1';
     const STORAGE_SESSION_KEY = 'pulsechat_session_v1';
     const STORAGE_MESSAGES_KEY = 'pulsechat_everyone_messages_v1';
@@ -323,10 +327,10 @@
     let messages = [];
     let soundEnabled = true;
 
-    let pendingImage = null; // { dataUrl, isPng, name }
-    let pendingVideo = null; // { dataUrl, name, type }
-    let pendingAudio = null; // { dataUrl, durationSec }
-    let pendingLocation = null; // { lat, lng, label }
+    let pendingImage = null;
+    let pendingVideo = null;
+    let pendingAudio = null;
+    let pendingLocation = null;
 
     let mediaRecorder = null;
     let recordedChunks = [];
@@ -390,6 +394,7 @@
     const lightboxImg = document.getElementById('lightbox-img');
     const closeLightboxBtn = document.getElementById('close-lightbox-btn');
 
+    // Display a temporary toast message without using alert()
     function showToast(text, type = 'info') {
       if (!toastContainer) return;
       const el = document.createElement('div');
@@ -404,26 +409,31 @@
       setTimeout(() => el.remove(), 2800);
     }
 
+    // Normalize email addresses consistently
     function normalizeEmail(raw) {
       return String(raw || '').trim().toLowerCase();
     }
 
+    // Build a readable default display name from an email address
     function deriveDefaultDisplayName(email) {
       const localPart = normalizeEmail(email).split('@')[0] || 'member';
       return localPart.replace(/[._-]+/g, ' ').trim() || 'member';
     }
 
+    // Generate 1-2 letter initials for avatar fallbacks
     function getInitials(label) {
       const parts = String(label || '?').trim().split(/\s+/);
       if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
       return String(label || '?').slice(0, 2).toUpperCase();
     }
 
+    // Allow only safe base64 media data URLs
     function isSafeDataMedia(src) {
       if (typeof src !== 'string') return false;
       return /^data:(image\/(png|jpeg|jpg|gif|webp)|video\/(mp4|webm|ogg|quicktime)|audio\/(webm|ogg|mp4|mpeg|wav));base64,/i.test(src);
     }
 
+    // Map user status to Tailwind indicator color
     function getStatusColorClass(status) {
       switch (status) {
         case 'online': return 'bg-emerald-400';
@@ -433,6 +443,7 @@
       }
     }
 
+    // Play a short synthesized Web Audio tone when sound is enabled
     function playTone(kind = 'send') {
       if (!soundEnabled) return;
       try {
@@ -456,6 +467,7 @@
       } catch (_) {}
     }
 
+    // Load accounts, presence, messages, and sound toggle from localStorage
     function loadPersistedState() {
       try {
         const savedSound = localStorage.getItem(STORAGE_SOUND_KEY);
@@ -506,6 +518,7 @@
       }
     }
 
+    // Notify other open browser tabs of state updates
     function broadcastUpdate(type) {
       if (!syncChannel) return;
       try {
@@ -513,6 +526,7 @@
       } catch (_) {}
     }
 
+    // Render either an uploaded avatar image or initials into a container
     function renderAvatarEl(targetEl, userObj) {
       if (!targetEl) return;
       targetEl.innerHTML = '';
@@ -533,6 +547,7 @@
       }
     }
 
+    // Update top-bar badge and controls for the logged-in user
     function updateCurrentUserUI() {
       if (!currentUser) return;
       const status = currentUser.status || 'online';
@@ -545,6 +560,7 @@
       renderAvatarEl(currentUserAvatar, currentUser);
     }
 
+    // Persist status, display name, and avatar for currentUser
     function updatePresenceForCurrentUser(nextStatus) {
       if (!currentUser) return;
       const validStatuses = ['online', 'away', 'busy', 'offline'];
@@ -573,6 +589,7 @@
       broadcastUpdate('presence');
     }
 
+    // Merge accounts and presence into a sorted member list for #everyone
     function getAllGroupMembers() {
       const map = new Map();
 
@@ -621,6 +638,7 @@
       });
     }
 
+    // Render active count and member chips in #everyone
     function renderMembersStrip() {
       const members = getAllGroupMembers();
       const activeCount = members.filter(m => m.status !== 'offline').length;
@@ -655,6 +673,7 @@
       }
     }
 
+    // Full-screen image lightbox helpers
     function openLightbox(src) {
       if (!lightboxModal || !lightboxImg || !isSafeDataMedia(src)) return;
       lightboxImg.src = src;
@@ -667,6 +686,7 @@
       lightboxImg.src = '';
     }
 
+    // Render queued image, video, voice note, or location before sending
     function renderPendingAttachments() {
       if (!pendingAttachmentsBar || !pendingAttachmentsList) return;
       pendingAttachmentsList.innerHTML = '';
@@ -752,6 +772,7 @@
       }
     }
 
+    // Toggle emoji reaction for currentUser on a message
     function toggleReaction(messageId, emoji) {
       if (!currentUser) return;
       const msg = messages.find(m => m.id === messageId);
@@ -776,6 +797,7 @@
       broadcastUpdate('messages');
     }
 
+    // Delete a message owned by currentUser
     function deleteMessage(messageId) {
       if (!currentUser) return;
       const msg = messages.find(m => m.id === messageId);
@@ -787,6 +809,7 @@
       showToast('Message deleted');
     }
 
+    // Render all messages in #everyone
     function renderMessages() {
       if (!messagesList || !messagesEmptyState) return;
       messagesList.innerHTML = '';
@@ -898,7 +921,6 @@
           bubble.appendChild(locBox);
         }
 
-        // Reaction Bar
         const reactionBar = document.createElement('div');
         reactionBar.className = 'flex flex-wrap items-center gap-1 pt-0.5';
 
@@ -939,6 +961,7 @@
       }
     }
 
+    // Switch from auth screen into #everyone group chat
     function enterApp(userObj) {
       currentUser = {
         email: normalizeEmail(userObj.email),
