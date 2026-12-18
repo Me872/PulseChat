@@ -13,6 +13,11 @@ button:disabled{opacity:.55;cursor:wait}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%;}
 body{overscroll-behavior:none;}
 #app-view{height:100vh;height:100dvh;min-height:0;overflow:hidden;}
+#startup-view{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse at top,#1e1b4b 0%,#0f172a 48%,#090d16 100%);}
+#startup-view.hidden{display:none;}
+.startup-spinner{width:34px;height:34px;border:3px solid rgba(148,163,184,.22);border-top-color:#818cf8;border-radius:50%;animation:pulsechat-spin .85s linear infinite;}
+@keyframes pulsechat-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.startup-spinner{animation:none;border-top-color:#818cf8}}
 #messages{min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scroll-padding-bottom:1rem;}
 #message-input{font-size:16px;}
 #settings-modal{overflow-y:auto;overscroll-behavior:contain;}
@@ -56,7 +61,14 @@ button,select{touch-action:manipulation;}
 </head>
 <body class="bg-slate-950 text-slate-100 antialiased">
 <div id="toast" class="fixed top-4 right-4 z-[100] space-y-2"></div>
-<section id="login-view" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950">
+<section id="startup-view" role="status" aria-live="polite">
+ <div class="flex flex-col items-center gap-4 text-center">
+  <div class="h-14 w-14 rounded-2xl bg-indigo-600 grid place-items-center text-3xl font-bold shadow-lg shadow-indigo-950/50">#</div>
+  <div><h1 class="text-2xl font-bold tracking-tight">PulseChat</h1><p class="mt-1 text-sm text-slate-400">Checking your session…</p></div>
+  <div class="startup-spinner" aria-label="Loading"></div>
+ </div>
+</section>
+<section id="login-view" class="hidden min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950">
  <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-800 p-7 space-y-6 shadow-2xl">
   <div class="flex items-center justify-between"><div class="flex items-center gap-3"><div class="h-11 w-11 rounded-xl bg-indigo-600 grid place-items-center text-xl font-bold">#</div><div><h1 class="text-xl font-bold">PulseChat</h1><p class="text-xs text-slate-400">Single shared room: <span class="text-indigo-400">#everyone</span></p></div></div><span class="text-[11px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-full px-2 py-1">Online</span></div>
   <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-950"><button id="tab-signin" class="rounded-lg bg-indigo-600 py-2 text-sm">Sign In</button><button id="tab-signup" class="rounded-lg py-2 text-sm text-slate-400">Create Account</button></div>
@@ -93,7 +105,13 @@ function setMode(next){mode=next;$('auth-error').classList.add('hidden');$('tab-
 $('tab-signin').onclick=()=>setMode('signin');$('tab-signup').onclick=()=>setMode('signup');
 $('auth-form').addEventListener('submit',async e=>{e.preventDefault();const email=$('auth-email').value.trim(),password=$('auth-password').value;$('auth-submit').disabled=true;$('auth-error').classList.add('hidden');try{if(mode==='signup'){const {data,error}=await supabase.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});if(error)throw error;if(!data.session){toast('Account created! Check your email to confirm, then sign in.');setMode('signin');return;}user=data.user;}else{const {data,error}=await supabase.auth.signInWithPassword({email,password});if(error)throw error;user=data.user;}await enterChat();}catch(err){showError(err.message||'Authentication failed.')}finally{$('auth-submit').disabled=false;}});
 async function ensureProfile(){let {data,error}=await supabase.from('profiles').select('*').eq('id',user.id).maybeSingle();if(error)throw error;if(!data){const displayName=user.user_metadata?.display_name||user.email.split('@')[0];const result=await supabase.from('profiles').insert({id:user.id,display_name:displayName,status:'online'}).select().single();if(result.error)throw result.error;data=result.data;}profile=data;}
-async function enterChat(){await ensureProfile();$('login-view').classList.add('hidden');$('app-view').classList.remove('hidden');$('app-view').classList.add('flex');$('my-name').textContent=profile.display_name||user.email;$('status-select').value=profile.status||'online';$('display-name').value=profile.display_name||'';await Promise.all([loadProfiles(),loadMessages()]);await startRealtime();await updateStatus(profile.status||'online');}
+async function enterChat(){
+ $('login-view').classList.add('hidden');$('startup-view').classList.remove('hidden');
+ await ensureProfile();
+ $('my-name').textContent=profile.display_name||user.email;$('status-select').value=profile.status||'online';$('display-name').value=profile.display_name||'';
+ await Promise.all([loadProfiles(),loadMessages()]);await startRealtime();await updateStatus(profile.status||'online');
+ $('app-view').classList.remove('hidden');$('app-view').classList.add('flex');$('startup-view').classList.add('hidden');
+}
 async function loadProfiles(){const {data,error}=await supabase.from('profiles').select('id,display_name,avatar_path,status');if(error)throw error;profiles=new Map((data||[]).map(p=>[p.id,p]));renderMembers();}
 async function loadMessages(){const {data,error}=await supabase.from('messages').select('id,sender_id,text,image,video,audio,location,created_at,message_reactions(id,user_id,emoji)').order('created_at',{ascending:false}).limit(MAX_CHAT_MESSAGES);if(error)throw error;messages=(data||[]).reverse();await hydrateMedia(messages);renderMessages();}
 async function signedMedia(path){if(!path)return null;const cached=signedUrlCache.get(path);if(cached&&cached.expires>Date.now())return cached.url;const {data,error}=await supabase.storage.from(BUCKET).createSignedUrl(path,3600);if(error){console.warn(error);return null;}signedUrlCache.set(path,{url:data.signedUrl,expires:Date.now()+3500000});return data.signedUrl;}
@@ -116,8 +134,12 @@ $('location-btn').onclick=()=>{if(!navigator.geolocation){toast('Geolocation is 
 document.querySelectorAll('.quick-emoji').forEach(b=>b.onclick=()=>{$('message-input').value+=$('message-input').value?' '+b.textContent:b.textContent;$('message-input').focus()});
 $('settings-btn').onclick=()=>{$('settings-modal').classList.remove('hidden');$('settings-modal').classList.add('flex')};function closeSettings(){$('settings-modal').classList.add('hidden');$('settings-modal').classList.remove('flex')}$('close-settings').onclick=closeSettings;$('cancel-settings').onclick=closeSettings;
 $('save-settings').onclick=async()=>{try{const name=$('display-name').value.trim()||user.email.split('@')[0];let avatarPath=profile.avatar_path;const file=$('avatar-file').files[0];if(file)avatarPath=(await uploadMedia(file,'avatar')).path;const {data,error}=await supabase.from('profiles').update({display_name:name,avatar_path:avatarPath,updated_at:new Date().toISOString()}).eq('id',user.id).select().single();if(error)throw error;profile=data;$('my-name').textContent=name;if(channel)await channel.track({user_id:user.id,display_name:name,status:profile.status||'online'});closeSettings();toast('Profile updated');await loadProfiles();}catch(e){toast(e.message,true)}};
-$('logout-btn').onclick=async()=>{try{if(channel){await channel.untrack();await supabase.removeChannel(channel);channel=null;}await supabase.auth.signOut();}catch(e){toast(e.message,true)}finally{user=null;profile=null;$('app-view').classList.add('hidden');$('app-view').classList.remove('flex');$('login-view').classList.remove('hidden');}};
-supabase.auth.onAuthStateChange(async(event,session)=>{if(event==='SIGNED_OUT')return;if(session?.user&&!user){user=session.user;try{await enterChat()}catch(e){toast('Could not load PulseChat: '+e.message,true)}}});
-const {data:{session}}=await supabase.auth.getSession();if(session?.user){user=session.user;try{await enterChat()}catch(e){toast('Could not load PulseChat: '+e.message,true)}}
+$('logout-btn').onclick=async()=>{try{if(channel){await channel.untrack();await supabase.removeChannel(channel);channel=null;}await supabase.auth.signOut();}catch(e){toast(e.message,true)}finally{user=null;profile=null;$('app-view').classList.add('hidden');$('app-view').classList.remove('flex');$('startup-view').classList.add('hidden');$('login-view').classList.remove('hidden');}};
+supabase.auth.onAuthStateChange(async(event,session)=>{if(event==='SIGNED_OUT')return;if(session?.user&&!user){user=session.user;try{await enterChat()}catch(e){$('startup-view').classList.add('hidden');$('login-view').classList.remove('hidden');toast('Could not load PulseChat: '+e.message,true)}}});
+try{
+ const {data:{session}}=await supabase.auth.getSession();
+ if(session?.user){if(!user){user=session.user;await enterChat();}}
+ else if(!user){$('startup-view').classList.add('hidden');$('login-view').classList.remove('hidden');}
+}catch(e){$('startup-view').classList.add('hidden');$('login-view').classList.remove('hidden');showError('Could not check your sign-in session. Please try again.');toast('Session check failed: '+e.message,true)}
 </script>
 </body></html>
